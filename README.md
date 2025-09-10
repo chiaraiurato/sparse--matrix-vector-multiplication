@@ -1,1 +1,1 @@
-# sparse--matrix-vector-multiplication
+# sparse-matrix-vector-multiplication
