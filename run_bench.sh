@@ -4,10 +4,6 @@
 # make sure logs dir exists
 mkdir -p logs
 
-for matrix in matrix/*.mtx; do
-    [ -e "$matrix" ] || continue   # skip if no match
-    base=$(basename "$matrix" .mtx)
-    log="logs/${base}.log"
-    echo "Running on $matrix -> $log"
-    ./main "$matrix" "$log"
-done
+log="logs/test.csv"
+echo "Running Dense Matrix-Vector Multiplication -> $log"
+./build/parallel-matrix-vector-multiplication  2 2 3 "$log"

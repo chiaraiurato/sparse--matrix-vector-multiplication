@@ -5,49 +5,63 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../lib/csr.h"
 #include "../lib/err.h"
-#include "../lib/hll.h"
 #include "../lib/logger.h"
 #include "../lib/utils.h"
+#include "../lib/serial.h"
+
+#define NUM_INVOCATIONS 10
 
 int main(int argc, char **argv) {
-      if (argc != 3) {
-            log_prog_usage(argv[0]);
-            return EXIT_FAILURE;
+
+      if (argc < 4) {
+        log_prog_usage(argv[0]);
+        return EXIT_FAILURE;
       }
 
-      const char *matrix_path = argv[1];
-      const char *log_path = argv[2];
+      int M = atoi(argv[1]);
+      int N = atoi(argv[2]);
+      int k = atoi(argv[3]);
 
-      if (logger_init(log_path)) {
-            LOG_ERR("Failed to open log file: %s", log_path);
-            return EXIT_FAILURE;
+      // Allocate dense matrix A (M x N) 
+      double *A = (double *)malloc(M * N * sizeof(double));
+      
+      // Allocate multivector X (N x k) and Y (M x k)
+      double *X = (double *)malloc(N * k * sizeof(double));
+      double *Y = (double *)calloc(M * k, sizeof(double)); 
+
+      // We choose a fixed seed for reproducibility of the benchmark results
+      srand(42);
+      for (int i = 0; i < M * N; i++) {
+            A[i] = (double)rand() / RAND_MAX;
+      }
+      for (int i = 0; i < N * k; i++) {
+            X[i] = (double)rand() / RAND_MAX;
       }
 
-      // Load the CSR matrix
-      SparseCSR *A = io_load_csr(matrix_path);
-      if (!A) {
-            LOG_ERR("Failed to load matrix: %s (err %d)", matrix_path,
-                    PTR_ERR(A));
-            logger_close();
-            return EXIT_FAILURE;
-      }
-
+      // Serial implementation
       Bench res;
+      double start_t = now(); 
 
-      // CSR serial benchmark
-      res = bench_csr_serial(A);
-      log_csr_serial_benchmark(A, res);
+      for (int i = 0; i < NUM_INVOCATIONS; i++) {
+            matmul_serial(A, X, Y, M, N, k);
+      }
 
-      // HLL serial benchmark
-      BlockELLPACK *H = csr_to_hll(A);
-      res = bench_hll_serial(H);
-      log_hll_serial_benchmark(H, res);
+      double end_t = now();
+      
+      // Compute average duration per invocation
+      res.duration = (end_t - start_t) / NUM_INVOCATIONS;
+      // Compute GFLOPS
+      res.gflops = compute_gflops_dense(res.duration, M, N, k);
+
+      LOG_INFO("M=%d, N=%d, k=%d -> Avg Time: %f, GFLOPS: %f", M, N, k, res.duration, res.gflops);
+
+      log_dense_benchmark("RandomMatrix", M, N, k, res.duration, res.gflops);
 
       // Cleanup
-      csr_free(A);
-      hll_free(H);
+      free(A);
+      free(X);
+      free(Y);
       logger_close();
 
       return EXIT_SUCCESS;

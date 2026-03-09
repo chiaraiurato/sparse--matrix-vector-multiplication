@@ -1,8 +1,5 @@
 #ifndef LOGGER_H
 #define LOGGER_H
-
-#include "../lib/csr.h"
-#include "../lib/hll.h"
 #include "../lib/utils.h"
 
 /**
@@ -15,15 +12,9 @@ int logger_init(const char *log_path);
 void logger_close(void);
 
 /**
- * Logs one CSR serial‐benchmark line:
- *    name,format,impl,rows,cols,nnz,num_blocks,block_size,duration_s,gflops
+ * Logs one Dense Matrix-Multivector benchmark line:
+ * matrix_name, M, N, k, avg_duration, gflops
  */
-void log_csr_serial_benchmark(const SparseCSR *A, Bench res);
-
-/**
- * Logs one HLL serial‐benchmark line:
- *    name,format,impl,rows,cols,nnz,num_blocks,block_size,duration_s,gflops
- */
-void log_hll_serial_benchmark(const BlockELLPACK *H, Bench res);
+void log_dense_benchmark(const char* name, int M, int N, int k, double avg_time, double gflops);
 
 #endif // LOGGER_H

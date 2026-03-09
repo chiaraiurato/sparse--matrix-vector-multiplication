@@ -29,6 +29,6 @@ void log_prog_usage(const char *prog);
 
 static inline double now() { return (double)clock() / CLOCKS_PER_SEC; }
 
-double compute_gflops(double duration, int nnz);
+double compute_gflops_dense(double duration, int M, int N, int k);
 
 #endif

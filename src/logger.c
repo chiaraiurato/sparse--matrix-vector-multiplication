@@ -33,26 +33,9 @@ void logger_close(void) {
       }
 }
 
-void log_csr_serial_benchmark(const SparseCSR *A, Bench res) {
-      if (!log) {
-            LOG_ERR("Log file not initialized");
-            return;
-      }
-      // For CSR we leave num_blocks and block_size empty
-      fprintf(log,
-              "%s,CSR,serial,%d,%d,%d,"
-              "%f,%f\n",
-              A->name, A->rows, A->cols, A->nnz, res.duration, res.gflops);
-      fflush(log);
-}
-
-void log_hll_serial_benchmark(const BlockELLPACK *H, Bench res) {
-      if (!log) {
-            LOG_ERR("Log file not initialized");
-            return;
-      }
-      // HLL has num_blocks and block_size
-      fprintf(log, "%s,HLL,serial,%d,%d,%d,%f,%f\n", H->name, H->rows, H->cols,
-              H->nnz, res.duration, res.gflops);
-      fflush(log);
+void log_dense_benchmark(const char* name, int M, int N, int k, double avg_time, double gflops) {
+    if (!log) return;
+    fprintf(log, "%s,DENSE,serial,%d,%d,%d,%f,%f\n", 
+            name, M, N, k, avg_time, gflops);
+    fflush(log);
 }
