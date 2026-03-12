@@ -10,19 +10,25 @@
 static FILE *log = NULL;
 
 int logger_init(const char *log_path) {
-      if (log) {
-            // already opened
-            return 0;
-      }
-      log = fopen(log_path, "w");
-      if (!log) {
-            return -1;
-      }
-      // CSV header
-      fprintf(log, "matrix,format,benchmark,rows,cols,nnz,"
-                   "duration,gflops\n");
-      fflush(log);
-      return 0;
+    if (log) return 0;
+
+    // Check if file already exists and has content
+    int write_header = 1;
+    FILE *check = fopen(log_path, "r");
+    if (check) {
+        fseek(check, 0, SEEK_END);
+        if (ftell(check) > 0) write_header = 0;  // file exists and is non-empty
+        fclose(check);
+    }
+
+    log = fopen(log_path, "a");  // "a" instead of "w"
+    if (!log) return -1;
+
+    if (write_header) {
+        fprintf(log, "benchmark,M,N,k,avg_time,gflops\n");
+        fflush(log);
+    }
+    return 0;
 }
 
 void logger_close(void) {
@@ -33,9 +39,8 @@ void logger_close(void) {
       }
 }
 
-void log_dense_benchmark(const char* name, int M, int N, int k, double avg_time, double gflops) {
+void log_benchmark(const char* name, int M, int N, int k, double avg_time, double gflops) {
     if (!log) return;
-    fprintf(log, "%s,DENSE,serial,%d,%d,%d,%f,%f\n", 
-            name, M, N, k, avg_time, gflops);
+    fprintf(log, "%s,%d,%d,%d,%f,%f\n", name, M, N, k, avg_time, gflops);
     fflush(log);
 }

@@ -1,68 +1,66 @@
-//main.c
-
 #include <libgen.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
+#include <stdbool.h>
 #include "../lib/err.h"
 #include "../lib/logger.h"
 #include "../lib/utils.h"
 #include "../lib/serial.h"
+#include "../lib/matrix.h"
 
 #define NUM_INVOCATIONS 10
 
 int main(int argc, char **argv) {
-
-      if (argc < 4) {
+    if (argc < 5) {
         log_prog_usage(argv[0]);
         return EXIT_FAILURE;
-      }
+    }
 
-      int M = atoi(argv[1]);
-      int N = atoi(argv[2]);
-      int k = atoi(argv[3]);
+    int M = atoi(argv[1]);
+    int N = atoi(argv[2]);
+    int k = atoi(argv[3]);
+    const char *log_path = argv[4];
 
-      // Allocate dense matrix A (M x N) 
-      double *A = (double *)malloc(M * N * sizeof(double));
-      
-      // Allocate multivector X (N x k) and Y (M x k)
-      double *X = (double *)malloc(N * k * sizeof(double));
-      double *Y = (double *)calloc(M * k, sizeof(double)); 
+    if (logger_init(log_path) != 0) {
+        fprintf(stderr, "ERROR: could not open log file '%s'\n", log_path);
+        return EXIT_FAILURE;
+    }
 
-      // We choose a fixed seed for reproducibility of the benchmark results
-      srand(42);
-      for (int i = 0; i < M * N; i++) {
-            A[i] = (double)rand() / RAND_MAX;
-      }
-      for (int i = 0; i < N * k; i++) {
-            X[i] = (double)rand() / RAND_MAX;
-      }
+    bool is_square;
 
-      // Serial implementation
-      Bench res;
-      double start_t = now(); 
+    is_square = (N==k && k==M) ? true : false;
 
-      for (int i = 0; i < NUM_INVOCATIONS; i++) {
-            matmul_serial(A, X, Y, M, N, k);
-      }
+    // Allocate and fill matrices
+    float *A = generate_matrix(M, N);
+    float *X = generate_matrix(N, k);
+    float *Y = generate_matrix_zero(M, k);
 
-      double end_t = now();
-      
-      // Compute average duration per invocation
-      res.duration = (end_t - start_t) / NUM_INVOCATIONS;
-      // Compute GFLOPS
-      res.gflops = compute_gflops_dense(res.duration, M, N, k);
+    if (!A || !X || !Y) {
+        free(A); free(X); free(Y);
+        return EXIT_FAILURE;
+    }
 
-      LOG_INFO("M=%d, N=%d, k=%d -> Avg Time: %f, GFLOPS: %f", M, N, k, res.duration, res.gflops);
+    // Serial implementation
+    Bench res;
+    double start_t = now();
+    for (int i = 0; i < NUM_INVOCATIONS; i++) {
+        matmul_serial(A, X, Y, M, N, k);
+    }
+    double end_t = now();
 
-      log_dense_benchmark("RandomMatrix", M, N, k, res.duration, res.gflops);
+    // Compute average duration per invocation
+    res.duration = (end_t - start_t) / NUM_INVOCATIONS;
+    // Compute GFLOPS
+    res.gflops = compute_gflops_dense(res.duration, M, N, k);
 
-      // Cleanup
-      free(A);
-      free(X);
-      free(Y);
-      logger_close();
+    LOG_INFO("M=%d, N=%d, k=%d -> Avg Time: %f, GFLOPS: %f", M, N, k, res.duration, res.gflops);
+    log_benchmark("Serial", M, N, k, res.duration, res.gflops);
 
-      return EXIT_SUCCESS;
+    // Cleanup
+    free(A);
+    free(X);
+    free(Y);
+    logger_close();
+    return EXIT_SUCCESS;
 }

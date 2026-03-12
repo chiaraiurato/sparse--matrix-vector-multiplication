@@ -1,5 +1,5 @@
-#ifndef JSON_UTILS_H
-#define JSON_UTILS_H
+#ifndef UTILS_H
+#define UTILS_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -27,8 +27,8 @@ typedef struct benchmark_result {
 
 void log_prog_usage(const char *prog);
 
-static inline double now() { return (double)clock() / CLOCKS_PER_SEC; }
+double now(void);
 
 double compute_gflops_dense(double duration, int M, int N, int k);
 
-#endif
+#endif // UTILS_H

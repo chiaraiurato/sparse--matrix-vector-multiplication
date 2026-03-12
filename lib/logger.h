@@ -12,9 +12,9 @@ int logger_init(const char *log_path);
 void logger_close(void);
 
 /**
- * Logs one Dense Matrix-Multivector benchmark line:
- * matrix_name, M, N, k, avg_duration, gflops
+ * Logs one Matrix-Multivector benchmark line:
+ * Benchmark type, M, N, k, avg_duration, gflops
  */
-void log_dense_benchmark(const char* name, int M, int N, int k, double avg_time, double gflops);
+void log_benchmark(const char* name, int M, int N, int k, double avg_time, double gflops);
 
 #endif // LOGGER_H
