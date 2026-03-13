@@ -7,9 +7,13 @@
 #include <time.h>
 
 #define MAX_PATH 256
+#define NUM_INVOCATIONS 10
 
 typedef struct benchmark_result {
       double duration; // in seconds
+      double product_time;
+      double scatter_time;
+      double gather_time;
       double gflops;
 } Bench;
 
