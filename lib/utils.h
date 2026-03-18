@@ -14,6 +14,7 @@ typedef struct benchmark_result {
       double product_time;
       double scatter_time;
       double gather_time;
+      double total_time;
       double gflops;
 } Bench;
 

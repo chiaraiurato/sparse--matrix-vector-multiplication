@@ -77,3 +77,6 @@ double now(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec + ts.tv_nsec * 1e-9;
 }
+
+void mpi_test_product(float *A, float *X, float *Y,
+                       int M, int N, int k, Bench *res);
