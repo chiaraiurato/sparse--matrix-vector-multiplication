@@ -13,8 +13,11 @@ void logger_close(void);
 
 /**
  * Logs one Matrix-Multivector benchmark line:
- * Benchmark type, M, N, k, avg_duration, gflops
+ * Benchmark type, M, N, k,scatter_time, transfer_time, product_time, total_time, gflops
  */
-void log_benchmark(const char* name, int M, int N, int k, double avg_time, double gflops);
+void log_benchmark(const char *name, int M, int N, int k,
+                   double scatter_time, double transfer_time,
+                   double product_time, double total_time,
+                   double gflops);
 
 #endif // LOGGER_H

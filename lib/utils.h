@@ -11,6 +11,7 @@
 
 typedef struct benchmark_result {
       double duration; // in seconds
+      double transfer_time;
       double product_time;
       double scatter_time;
       double gather_time;

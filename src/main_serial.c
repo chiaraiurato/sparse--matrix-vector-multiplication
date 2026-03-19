@@ -73,7 +73,7 @@ int main(int argc, char **argv) {
     res.gflops = compute_gflops_dense(res.duration, M, N, k);
 
     LOG_INFO("M=%d, N=%d, k=%d -> Avg Time: %f, GFLOPS: %f", M, N, k, res.duration, res.gflops);
-    log_benchmark("Serial", M, N, k, res.duration, res.gflops);
+    log_benchmark("Serial", M, N, k, 0.0, 0.0, res.duration, res.duration, res.gflops);
 
     // Cleanup
     free(A);

@@ -3,25 +3,26 @@
 #include <stdio.h>
 #include <mpi.h>
 #include "../lib/utils.h"
+#include "../lib/mat_mul.h"
 
 /*
  * mpi.c
  *
- * Parallelizzazione MPI su griglia 2D P×Q di processi.
+ * MPI parallelization over a 2D P×Q process grid.
  *
- * Layout dati:
- *   - A (M×N) distribuita a blocchi 2D su tutti i processi
- *   - X (N×k) distribuita per strisce di righe per colonna di griglia,
- *     broadcast lungo COL_COMM
- *   - Y (M×k) raccolta per riduzione lungo ROW_COMM → colonna 0 → rank 0
+ * Data layout:
+ *   - A (M×N) distributed in 2D blocks across all processes
+ *   - X (N×k) distributed as horizontal strips per grid column,
+ *     broadcast along COL_COMM
+ *   - Y (M×k) collected via reduction along ROW_COMM -> column 0 -> rank 0
  *
- * Flusso:
- *   1. setup griglia cartesiana + ROW_COMM + COL_COMM
- *   2. scatter_matrix  → ogni processo riceve il suo blocco di A
- *   3. distribute_X    → ogni processo riceve la sua striscia di X
- *   4. local_matmul    → partial_Y = local_A * local_X  (seriale per ora)
- *   5. reduce_Y        → somma parziali, raccoglie su rank 0
- *   6. cleanup
+ * Execution flow:
+ *   1. Set up Cartesian communicator + ROW_COMM + COL_COMM
+ *   2. scatter_matrix  -> each process receives its block of A
+ *   3. distribute_X    -> each process receives its strip of X
+ *   4. cuda_exec_matmul -> partial_Y = local_A * local_X  (CUDA kernel)
+ *   5. reduce_Y        -> sum partial results, gather on rank 0
+ *   6. Cleanup
  */
 
 #define NDIMS 2
@@ -35,13 +36,17 @@ static int grid_row, grid_col;
 static int my_rank_world;
 static int dims[NDIMS];
 
-/* -----------------------------------------------------------------------
- * block_size_for
+/**
+ * Computes in O(1) the block size and its offset in the global vector
+ * for process i out of P, using a floor/ceil distribution.
+ * The first (total % P) processes receive one extra element.
  *
- * Calcola in O(1) la dimensione del blocco e il suo offset nel vettore
- * globale per il processo i su P totali, con distribuzione floor/ceil.
- * I primi (total % P) processi ricevono un elemento in più.
- * ----------------------------------------------------------------------- */
+ * total  : global dimension to split
+ * P      : number of processes
+ * i      : rank of this process
+ * size   : [output] number of elements owned by process i
+ * offset : [output] index of the first element owned by process i
+ */
 static void block_size_for(int total, int P, int i,
                             int *size, int *offset)
 {
@@ -51,20 +56,19 @@ static void block_size_for(int total, int P, int i,
     *offset = i * base + (i < r ? i : r);
 }
 
-/* -----------------------------------------------------------------------
- * scatter_matrix
+/**
+ * Distributes the global matrix A across the 2D process grid.
  *
- * rank 0 estrae ogni blocco (pi, pj) dalla matrice globale row-major
- * e lo invia al processo corrispondente nella griglia cartesiana.
- * Ogni processo alloca e riceve il proprio blocco locale.
+ * Rank 0 packs each block (pi, pj) from the global row-major matrix
+ * into a contiguous buffer and sends it to the corresponding process.
+ * Every process allocates and receives its own local block.
  *
- * Parametri:
- *   global          - matrice globale (solo rank 0 la possiede)
- *   rows, cols      - dimensioni globali
- *   local           - [output] buffer locale allocato qui
- *   local_rows      - [output] righe del blocco locale
- *   local_cols      - [output] colonne del blocco locale
- * ----------------------------------------------------------------------- */
+ * global     : global matrix (only rank 0 holds it)
+ * rows, cols : global dimensions
+ * local      : [output] allocated local buffer
+ * local_rows : [output] number of rows in the local block
+ * local_cols : [output] number of columns in the local block
+ */
 static void scatter_matrix(const float *global, int rows, int cols,
                            float **local, int *local_rows, int *local_cols)
 {
@@ -87,7 +91,7 @@ static void scatter_matrix(const float *global, int rows, int cols,
                 int pnb, pc_off;
                 block_size_for(cols, Q, pj, &pnb, &pc_off);
 
-                /* packing blocco (pi,pj) in buffer contiguo riga per riga */
+                // Pack block (pi, pj) into a contiguous row-major buffer
                 float *buf = (float *)malloc(pmb * pnb * sizeof(float));
                 for (int r = 0; r < pmb; r++) {
                     memcpy(buf + r * pnb,
@@ -113,15 +117,20 @@ static void scatter_matrix(const float *global, int rows, int cols,
     }
 }
 
-/* -----------------------------------------------------------------------
- * distribute_X
+/**
+ * Distributes X (N×k) across the process grid columns.
  *
- * X (N×k) viene divisa in Q strisce orizzontali.
- * La colonna j della griglia riceve X[ col_off(j) : col_off(j)+nb(j) ][0:k].
+ * X is split into Q horizontal strips; grid column j receives the strip
+ * X[ col_off(j) : col_off(j)+nb(j) ][0:k].
  *
- * Passo 1: rank 0 invia ogni striscia alla testa della colonna (0, j)
- * Passo 2: MPI_Bcast lungo COL_COMM propaga a tutti nella colonna
- * ----------------------------------------------------------------------- */
+ * Step 1: rank 0 sends each strip to the column head (0, j)
+ * Step 2: MPI_Bcast along COL_COMM propagates it to all processes in the column
+ *
+ * X_global : global X matrix (only rank 0 holds it)
+ * N, k     : global dimensions of X
+ * local_X  : [output] allocated local strip
+ * nb       : number of rows in this process's strip (from block_size_for)
+ */
 static void distribute_X(const float *X_global, int N, int k,
                           float **local_X, int nb)
 {
@@ -161,34 +170,18 @@ static void distribute_X(const float *X_global, int N, int k,
     MPI_Bcast(*local_X, strip, MPI_FLOAT, 0, COL_COMM);
 }
 
-/* -----------------------------------------------------------------------
- * local_matmul
+/**
+ * Gathers the distributed result Y back onto rank 0.
  *
- * Prodotto locale: partial_Y (mb×k) = local_A (mb×nb) * local_X (nb×k)
- * Ordine cicli i→l→j per accesso sequenziale in cache.
- * OpenMP si aggiunge qui in seguito con una sola pragma.
- * ----------------------------------------------------------------------- */
-static void local_matmul(const float *local_A, const float *local_X,
-                         float *partial_Y, int mb, int nb, int k)
-{
-    memset(partial_Y, 0, mb * k * sizeof(float));
-    for (int i = 0; i < mb; i++) {
-        for (int l = 0; l < nb; l++) {
-            float a_il = local_A[i * nb + l];
-            for (int j = 0; j < k; j++) {
-                partial_Y[i * k + j] += a_il * local_X[l * k + j];
-            }
-        }
-    }
-}
-
-/* -----------------------------------------------------------------------
- * reduce_Y
+ * Step 1: MPI_Reduce along ROW_COMM sums partial_Y onto process (i, 0)
+ * Step 2: each process (i, 0) sends its strip to rank 0,
+ *         which writes it into Y_global at the correct row offset
  *
- * Passo 1: MPI_Reduce lungo ROW_COMM → somma partial_Y sul processo (i,0)
- * Passo 2: ogni processo (i,0) invia la sua striscia a rank 0,
- *          che la scrive in Y_global all'offset corretto.
- * ----------------------------------------------------------------------- */
+ * partial_Y : local partial result (mb×k)
+ * Y_global  : global output matrix (only rank 0)
+ * mb, k     : local block dimensions
+ * M         : global number of rows
+ */
 static void reduce_Y(const float *partial_Y, float *Y_global,
                      int mb, int k, int M)
 {
@@ -223,13 +216,10 @@ static void reduce_Y(const float *partial_Y, float *Y_global,
     }
 }
 
-
-/* -----------------------------------------------------------------------
- * debug_print_local_matrix
- *
- * Ogni processo stampa il suo blocco locale in ordine di rank.
- * MPI_Barrier garantisce che le stampe non si sovrappongano.
- * ----------------------------------------------------------------------- */
+/**
+ * Prints a local matrix block from every process in rank order.
+ * MPI_Barrier ensures prints do not interleave across processes.
+ */
 static void debug_print_local_matrix(const float *mat, int rows, int cols,
                                       const char *name)
 {
@@ -253,15 +243,13 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
     MPI_Barrier(WORLD_COMM);
 }
 
-/* -----------------------------------------------------------------------
- * debug_print_global_matrix
- *
- * Stampa una matrice globale row-major. Chiamata solo da rank 0.
- * ----------------------------------------------------------------------- */
+/**
+ * Prints a global row-major matrix. Called only by rank 0.
+ */
 static void debug_print_global_matrix(const float *mat, int rows, int cols,
                                        const char *name)
 {
-    printf("\n=== %s globale (%d x %d) ===\n", name, rows, cols);
+    printf("\n=== %s global (%d x %d) ===\n", name, rows, cols);
     for (int i = 0; i < rows; i++) {
         printf("  ");
         for (int j = 0; j < cols; j++)
@@ -271,17 +259,22 @@ static void debug_print_global_matrix(const float *mat, int rows, int cols,
     fflush(stdout);
 }
 
-/* -----------------------------------------------------------------------
- * mpi_test_product  — chiamata da main_mpi.c
+/**
+ * Computes Y = A * X distributed over a P×Q process grid and records timings.
  *
- * Esegue Y = A*X distribuito su griglia P×Q e misura i tempi.
- * A, X, Y esistono solo su rank 0; gli altri passano NULL.
- * I tempi vengono scritti in *res solo da rank 0.
- * ----------------------------------------------------------------------- */
+ * A, X, Y are only allocated on rank 0; all other ranks pass NULL.
+ * Timing results are written into *res only by rank 0.
+ * The H<->D transfer time is measured separately and stored in res->transfer_time;
+ * only the CUDA kernel time is stored in res->product_time and used for GFLOPS.
+ *
+ * A, X, Y : global matrices (rank 0 only)
+ * M, N, k : global dimensions
+ * res     : [output] benchmark results (rank 0 only)
+ */
 void mpi_test_product(float *A, float *X, float *Y,
                       int M, int N, int k, Bench *res)
 {
-    /* setup comunicatori */
+    // Set up communicators and Cartesian grid
     MPI_Comm_dup(MPI_COMM_WORLD, &WORLD_COMM);
     MPI_Comm_rank(WORLD_COMM, &my_rank_world);
 
@@ -302,15 +295,13 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_split(CART_COMM, grid_row, grid_col, &ROW_COMM);
     MPI_Comm_split(CART_COMM, grid_col, grid_row, &COL_COMM);
 
-    /* ---- STAMPA MATRICI ORIGINALI (solo rank 0) -------------------- */
     if (my_rank_world == 0) {
         debug_print_global_matrix(A, M, N, "A");
         debug_print_global_matrix(X, N, k, "X");
     }
-    MPI_Barrier(WORLD_COMM);  /* aspetta che rank 0 finisca di stampare */
-    /* ---------------------------------------------------------------- */
+    MPI_Barrier(WORLD_COMM);
 
-    /* --- scatter ---------------------------------------------------- */
+    // Scatter A and X to all processes
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_scatter_start = MPI_Wtime();
 
@@ -322,60 +313,63 @@ void mpi_test_product(float *A, float *X, float *Y,
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_scatter_end = MPI_Wtime();
 
-
-     /* ---- STAMPE DOPO SCATTER ---------------------------------------- */
     if (my_rank_world == 0)
-        printf("\n=== dopo scatter ===\n");
+        printf("\n=== after scatter ===\n");
     debug_print_local_matrix(local_A, mb, nb, "local_A");
 
     if (my_rank_world == 0)
         printf("\n--- local_X ---\n");
     debug_print_local_matrix(local_X, nb, k, "local_X");
-    /* ------------------------------------------------------------------ */
 
-    
-    /* --- prodotto + riduzione --------------------------------------- */
     float *partial_Y = (float *)malloc(mb * k * sizeof(float));
 
+    // Transfer local_A and local_X to device
+    CudaCtx cuda_ctx;
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    double t_transfer_h2d_start = MPI_Wtime();
+
+    cuda_alloc_and_transfer(&cuda_ctx, local_A, local_X, mb, nb, k);
+
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    double t_transfer_h2d_end = MPI_Wtime();
+
+    // CUDA kernel time measurement
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_prod_start = MPI_Wtime();
 
-    local_matmul(local_A, local_X, partial_Y, mb, nb, k);
-    
-     /* ---- STAMPE DOPO PRODOTTO LOCALE --------------------------------- */
-    if (my_rank_world == 0)
-        printf("\n=== dopo local_matmul ===\n");
-    debug_print_local_matrix(partial_Y, mb, k, "partial_Y");
-    /* ------------------------------------------------------------------ */
-
-    
-    reduce_Y(partial_Y, Y, mb, k, M);
+    cuda_exec_matmul(&cuda_ctx, mb, nb, k);
 
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_prod_end = MPI_Wtime();
 
-     /* ---- STAMPA RISULTATO FINALE su rank 0 --------------------------- */
-    if (my_rank_world == 0 && Y != NULL) {
-        printf("\n=== Y finale (rank 0) (%d x %d) ===\n", M, k);
-        for (int i = 0; i < M; i++) {
-            printf("  ");
-            for (int j = 0; j < k; j++)
-                printf("%7.2f ", Y[i * k + j]);
-            printf("\n");
-        }
-        fflush(stdout);
-    }
-    /* ------------------------------------------------------------------ */
+    // Transfer result back to host and free device buffers
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    double t_transfer_d2h_start = MPI_Wtime();
 
-    /* --- salva risultati su rank 0 ---------------------------------- */
+    cuda_retrieve_and_free(&cuda_ctx, partial_Y, mb, k);
+
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    double t_transfer_d2h_end = MPI_Wtime();
+
+    if (my_rank_world == 0)
+        printf("\n=== after cuda_exec_matmul ===\n");
+    debug_print_local_matrix(partial_Y, mb, k, "partial_Y");
+
+    reduce_Y(partial_Y, Y, mb, k, M);
+
+    // Store timing results on rank 0
     if (res != NULL && my_rank_world == 0) {
-        res->scatter_time = t_scatter_end - t_scatter_start;
-        res->product_time = t_prod_end   - t_prod_start;
-        res->total_time   = res->scatter_time + res->product_time;
-        res->gflops       = (2.0 * M * N * k) / (res->product_time * 1e9);
+        res->scatter_time  = t_scatter_end - t_scatter_start;
+        res->product_time  = t_prod_end    - t_prod_start;
+        res->transfer_time = (t_transfer_h2d_end - t_transfer_h2d_start)
+                           + (t_transfer_d2h_end - t_transfer_d2h_start);
+        res->total_time    = res->scatter_time
+                           + res->transfer_time
+                           + res->product_time;
+        res->gflops        = (2.0 * M * N * k) / (res->product_time * 1e9);
     }
 
-    /* --- cleanup ---------------------------------------------------- */
+    // Cleanup
     free(local_A);
     free(local_X);
     free(partial_Y);
@@ -384,4 +378,3 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_free(&CART_COMM);
     MPI_Comm_free(&WORLD_COMM);
 }
-
