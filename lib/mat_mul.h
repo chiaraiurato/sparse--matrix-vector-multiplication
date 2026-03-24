@@ -23,6 +23,7 @@ typedef struct {
     float *d_A;
     float *d_X;
     float *d_Y;
+    int device;
 } CudaCtx;
 
 void cuda_alloc_and_transfer(CudaCtx     *ctx,
@@ -35,6 +36,8 @@ void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k);
 void cuda_retrieve_and_free(CudaCtx *ctx,
                              float   *partial_Y,
                              int mb, int k);
+
+void cuda_set_device(int rank);
 
 #ifdef __cplusplus
 }

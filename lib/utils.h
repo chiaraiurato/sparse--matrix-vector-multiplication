@@ -11,10 +11,10 @@
 
 typedef struct benchmark_result {
       double duration; // in seconds
-      double transfer_time;
-      double product_time;
-      double scatter_time;
-      double gather_time;
+      double transfer_time; // CUDA transfer time device to host 
+      double product_time; // CUDA product time 
+      double scatter_time; // MPI scatter time 
+      double gather_time; // MPI gather time 
       double total_time;
       double gflops;
 } Bench;

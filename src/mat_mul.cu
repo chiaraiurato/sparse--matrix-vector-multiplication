@@ -43,7 +43,7 @@
  * X: nb x k   (row-major)
  * Y: mb x k   (row-major)
  */
-__global__ static void matmul_tiled(const float * __restrict__ A,
+__global__ void matmul_tiled(const float * __restrict__ A,
                                     const float * __restrict__ X,
                                     float       * __restrict__ Y,
                                     int mb, int nb, int k)
@@ -95,7 +95,7 @@ __global__ static void matmul_tiled(const float * __restrict__ A,
  * Grid  : (ceil(mb / 256),)
  * Block : (256,)
  */
-__global__ static void matmul_rowwise(const float * __restrict__ A,
+__global__ void matmul_rowwise(const float * __restrict__ A,
                                       const float * __restrict__ X,
                                       float       * __restrict__ Y,
                                       int mb, int nb, int k)
@@ -163,6 +163,7 @@ typedef struct {
     float *d_A;
     float *d_X;
     float *d_Y;
+    int device; 
 } CudaCtx;
 
 /**
@@ -174,6 +175,10 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
                                          const float *local_X,
                                          int mb, int nb, int k)
 {
+    cudaGetDevice(&ctx->device);
+    fprintf(stderr, "[CUDA] Allocating on device %d: mb=%d nb=%d k=%d\n", ctx->device, mb, nb, k);
+
+
     CUDA_CHECK(cudaMalloc(&ctx->d_A, mb * nb * sizeof(float)));
     CUDA_CHECK(cudaMalloc(&ctx->d_X, nb *  k * sizeof(float)));
     CUDA_CHECK(cudaMalloc(&ctx->d_Y, mb *  k * sizeof(float)));
@@ -188,6 +193,11 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
  */
 extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k)
 {
+
+    CUDA_CHECK(cudaSetDevice(ctx->device));
+    fprintf(stderr, "[CUDA] Executing matmul on device %d: mb=%d nb=%d k=%d kernel=%s\n", ctx->device, mb, nb, k, k<=TILE_K/2 ? "rowwise" : "tiled");
+    cudaGetLastError(); // Clear any previous errors
+
     if (k <= TILE_K / 2) {
         int threads = 256;
         int blocks  = (mb + threads - 1) / threads;
@@ -202,6 +212,13 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k)
     CUDA_CHECK(cudaDeviceSynchronize());
 }
 
+extern "C" void cuda_set_device(int rank)
+{
+    int num_gpus;
+    cudaGetDeviceCount(&num_gpus);
+    cudaSetDevice(rank % num_gpus);
+}
+
 /**
  * Copies the result from device to partial_Y on the host, then frees
  * all device buffers held in ctx.
@@ -210,6 +227,10 @@ extern "C" void cuda_retrieve_and_free(CudaCtx *ctx,
                                         float   *partial_Y,
                                         int mb, int k)
 {
+
+    CUDA_CHECK(cudaSetDevice(ctx->device));
+    
+
     CUDA_CHECK(cudaMemcpy(partial_Y, ctx->d_Y, mb * k * sizeof(float), cudaMemcpyDeviceToHost));
     cudaFree(ctx->d_A);
     cudaFree(ctx->d_X);

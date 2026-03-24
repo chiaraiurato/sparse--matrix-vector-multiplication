@@ -246,18 +246,18 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
 /**
  * Prints a global row-major matrix. Called only by rank 0.
  */
-static void debug_print_global_matrix(const float *mat, int rows, int cols,
-                                       const char *name)
-{
-    printf("\n=== %s global (%d x %d) ===\n", name, rows, cols);
-    for (int i = 0; i < rows; i++) {
-        printf("  ");
-        for (int j = 0; j < cols; j++)
-            printf("%7.2f ", mat[i * cols + j]);
-        printf("\n");
-    }
-    fflush(stdout);
-}
+// static void debug_print_global_matrix(const float *mat, int rows, int cols,
+//                                        const char *name)
+// {
+//     printf("\n=== %s global (%d x %d) ===\n", name, rows, cols);
+//     for (int i = 0; i < rows; i++) {
+//         printf("  ");
+//         for (int j = 0; j < cols; j++)
+//             printf("%7.2f ", mat[i * cols + j]);
+//         printf("\n");
+//     }
+//     fflush(stdout);
+// }
 
 /**
  * Computes Y = A * X distributed over a P×Q process grid and records timings.
@@ -277,6 +277,13 @@ void mpi_test_product(float *A, float *X, float *Y,
     // Set up communicators and Cartesian grid
     MPI_Comm_dup(MPI_COMM_WORLD, &WORLD_COMM);
     MPI_Comm_rank(WORLD_COMM, &my_rank_world);
+    cuda_set_device(my_rank_world);
+
+    // Verifica quale device è stato assegnato
+    int assigned_device;
+    cudaGetDevice(&assigned_device);
+    //fprintf(stderr, "[rank %d] using GPU %d\n", my_rank_world, assigned_device);
+
 
     int p;
     MPI_Comm_size(WORLD_COMM, &p);
@@ -296,8 +303,8 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_split(CART_COMM, grid_col, grid_row, &COL_COMM);
 
     if (my_rank_world == 0) {
-        debug_print_global_matrix(A, M, N, "A");
-        debug_print_global_matrix(X, N, k, "X");
+        // debug_print_global_matrix(A, M, N, "A");
+        // debug_print_global_matrix(X, N, k, "X");
     }
     MPI_Barrier(WORLD_COMM);
 
