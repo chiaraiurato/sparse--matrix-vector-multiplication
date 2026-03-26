@@ -9,7 +9,7 @@ set -e
 mkdir -p logs
 #BIN="./build/parallel-matrix-vector-multiplication"
 BIN="./build/main_mpi"
-LOG="logs/test.csv"
+LOG="logs/test_transpose_p4.csv"
 NP=4
 TIMEOUT=60
 

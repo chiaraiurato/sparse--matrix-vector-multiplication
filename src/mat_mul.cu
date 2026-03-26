@@ -95,23 +95,50 @@ __global__ void matmul_tiled(const float * __restrict__ A,
  * Grid  : (ceil(mb / 256),)
  * Block : (256,)
  */
-__global__ void matmul_rowwise(const float * __restrict__ A,
-                                      const float * __restrict__ X,
-                                      float       * __restrict__ Y,
-                                      int mb, int nb, int k)
+// __global__ void matmul_rowwise(const float * __restrict__ A,
+//                                       const float * __restrict__ X,
+//                                       float       * __restrict__ Y,
+//                                       int mb, int nb, int k)
+// {
+//     int i = blockIdx.x * blockDim.x + threadIdx.x;
+//     if (i >= mb) return;
+
+//     for (int j = 0; j < k; j++) {
+//         float acc = 0.0f;
+//         for (int l = 0; l < nb; l++)
+//             // A[i][l] * X[l][j]
+//             acc += A[i * nb + l] * X[l * k + j];
+//         Y[i * k + j] = acc;
+//     }
+// }
+
+
+/* *** KERNEL DA USARE PER IL VETTORE TRASPOSTO *** */
+
+__global__ void matmul_rowwise(const float *A,
+                               const float *X,
+                               float *Y,
+                               int mb, int nb, int k,
+                               int transposed)
 {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= mb) return;
 
     for (int j = 0; j < k; j++) {
+
         float acc = 0.0f;
-        for (int l = 0; l < nb; l++)
-            // A[i][l] * X[l][j]
-            acc += A[i * nb + l] * X[l * k + j];
+
+        for (int l = 0; l < nb; l++) {
+
+            if (transposed)
+                acc += A[i * nb + l] * X[j * nb + l];
+            else
+                acc += A[i * nb + l] * X[l * k + j];
+        }
+
         Y[i * k + j] = acc;
     }
 }
-
 /**
  * Wrapper that allocate device buffers, transfer data from HOST to DEVICE (H->D), run kernel,
  * transfer DEVICE->HOST (D->H), free device buffers.
@@ -140,7 +167,10 @@ extern "C" void cuda_local_matmul(const float *local_A,
         // Small k (3, 6, 8): one thread per row, 256 threads per block
         int threads = 256;
         int blocks  = (mb + threads - 1) / threads;
-        matmul_rowwise<<<blocks, threads>>>(d_A, d_X, d_Y, mb, nb, k);
+        //matmul_rowwise<<<blocks, threads>>>(d_A, d_X, d_Y, mb, nb, k);
+        int transposed = 0;
+
+        matmul_rowwise<<<blocks, threads>>>(d_A, d_X, d_Y, mb, nb, k,transposed);
     } else {
         // Larger k (20, 32): tiled 2D kernel, block = (TILE_K, TILE_M) = 512 threads
         dim3 block(TILE_K, TILE_M);
@@ -201,7 +231,9 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k)
     if (k <= TILE_K / 2) {
         int threads = 256;
         int blocks  = (mb + threads - 1) / threads;
-        matmul_rowwise<<<blocks, threads>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
+        //matmul_rowwise<<<blocks, threads>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
+        int transposed = (k <= 20);
+        matmul_rowwise<<<blocks, threads>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k, transposed);
     } else {
         dim3 block(TILE_K, TILE_M);
         dim3 grid((k  + TILE_K - 1) / TILE_K,

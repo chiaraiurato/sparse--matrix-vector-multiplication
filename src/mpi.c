@@ -117,6 +117,24 @@ static void scatter_matrix(const float *global, int rows, int cols,
     }
 }
 
+
+
+/* *** FUNZIONE PER LA TRASPOSIZIONE DEL VETTORE X SOLO IN CASO DI K PICCOLO *** */
+
+static float *transpose_matrix(const float *X, int rows, int cols)
+{
+    float *XT = (float *)malloc(rows * cols * sizeof(float));
+
+    for (int i = 0; i < rows; i++)
+        for (int j = 0; j < cols; j++)
+            XT[j * rows + i] = X[i * cols + j];
+
+    return XT;
+}
+
+
+
+
 /**
  * Distributes X (N×k) across the process grid columns.
  *
@@ -274,6 +292,8 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
 void mpi_test_product(float *A, float *X, float *Y,
                       int M, int N, int k, Bench *res)
 {
+    static int debug_print_done = 0;
+
     // Set up communicators and Cartesian grid
     MPI_Comm_dup(MPI_COMM_WORLD, &WORLD_COMM);
     MPI_Comm_rank(WORLD_COMM, &my_rank_world);
@@ -314,19 +334,43 @@ void mpi_test_product(float *A, float *X, float *Y,
 
     float *local_A = NULL, *local_X = NULL;
     int mb, nb;
+
+    // Usiamo vettore X trasposto
+    float *X_to_distribute = X; 
+
+    // trasponi solo se k piccolo
+    if (my_rank_world == 0 && k <= 20) {
+        X_to_distribute = transpose_matrix(X, N, k);
+    }
+
     scatter_matrix(A, M, N, &local_A, &mb, &nb);
-    distribute_X(X, N, k, &local_X, nb);
+
+    // Se abbiamo trasposto X, dobbiamo adattare la distribuzione e la moltiplicazione
+    if(k <= 20) {
+        // Se k è piccolo, distribuiamo X trasposto (k×N) e adattiamo la moltiplicazione
+        distribute_X(X_to_distribute, N, k, &local_X, nb);
+    } else {
+        // Altrimenti, distribuiamo X normalmente (N×k)
+        distribute_X(X_to_distribute, N, k, &local_X, nb);
+    }
 
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_scatter_end = MPI_Wtime();
+    
+    if (!debug_print_done) {
+        if (my_rank_world == 0)
+            printf("\n=== after scatter ===\n");
+        debug_print_local_matrix(local_A, mb, nb, "local_A");
 
-    if (my_rank_world == 0)
-        printf("\n=== after scatter ===\n");
-    debug_print_local_matrix(local_A, mb, nb, "local_A");
+        if (my_rank_world == 0)
+            printf("\n--- local_X ---\n");
+        debug_print_local_matrix(local_X, nb, k, "local_X");
+        if (k <= 20)
+            debug_print_local_matrix(local_X, k, nb, "local_X_T");
+        else
+            debug_print_local_matrix(local_X, nb, k, "local_X");
+    }
 
-    if (my_rank_world == 0)
-        printf("\n--- local_X ---\n");
-    debug_print_local_matrix(local_X, nb, k, "local_X");
 
     float *partial_Y = (float *)malloc(mb * k * sizeof(float));
 
@@ -358,9 +402,14 @@ void mpi_test_product(float *A, float *X, float *Y,
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_transfer_d2h_end = MPI_Wtime();
 
-    if (my_rank_world == 0)
-        printf("\n=== after cuda_exec_matmul ===\n");
-    debug_print_local_matrix(partial_Y, mb, k, "partial_Y");
+    
+    if (!debug_print_done) {
+        if (my_rank_world == 0)
+            printf("\n=== after cuda_exec_matmul ===\n");
+        debug_print_local_matrix(partial_Y, mb, k, "partial_Y");
+
+        debug_print_done = 1;
+    }
 
     reduce_Y(partial_Y, Y, mb, k, M);
 
@@ -384,4 +433,8 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_free(&COL_COMM);
     MPI_Comm_free(&CART_COMM);
     MPI_Comm_free(&WORLD_COMM);
+
+    if (my_rank_world == 0 && k <= 20 && X_to_distribute != X) {
+        free(X_to_distribute);
+    }
 }

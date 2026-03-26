@@ -14,7 +14,7 @@
  * Responsibilities:
  *   - argument parsing
  *   - matrix allocation on rank 0
- *   - repeated calls to mpi_test_product (defined in mpi.c)
+ *   - repeated calls to mpi_product (defined in mpi.c)
  *   - printing and logging results
  */
 
