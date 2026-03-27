@@ -30,7 +30,7 @@ add_library(matrix_mod  src/matrix.c)
 # CUDA kernels
 add_library(cuda_mod STATIC src/mat_mul.cu)
 set_target_properties(cuda_mod PROPERTIES
-    CUDA_SEPARABLE_COMPILATION ON
+    CUDA_SEPARABLE_COMPILATION OFF
 )
 
 
@@ -48,8 +48,9 @@ set_target_properties(cuda_mod PROPERTIES
 add_library(mpi_mod     src/mpi.c)
 target_include_directories(mpi_mod PRIVATE ${MPI_C_INCLUDE_DIRS} src)
 target_link_libraries(mpi_mod
-    PRIVATE
+    PUBLIC
         MPI::MPI_C
+        cuda_mod
 )
 target_include_directories(cuda_mod PUBLIC src) 
 
@@ -77,7 +78,7 @@ target_link_libraries(main_serial
 # MPI + CUDA execution
 add_executable(main_mpi 
         src/main_mpi.c
-        src/mat_mul.cu
+        #src/mat_mul.cu
 )
 set_target_properties(main_mpi PROPERTIES
     CUDA_SEPARABLE_COMPILATION ON
@@ -91,7 +92,7 @@ target_link_libraries(main_mpi
         utils_mod
         matrix_mod
         mpi_mod
-        #cuda_mod
+        cuda_mod
         MPI::MPI_C
         cudart        
 )

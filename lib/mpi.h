@@ -79,4 +79,4 @@ double now(void) {
 }
 
 void mpi_test_product(float *A, float *X, float *Y,
-                       int M, int N, int k, Bench *res);
+                       int M, int N, int k, Bench *res, int mode);

@@ -16,5 +16,6 @@ make
 ```
 
 ```
-./run_bench
+MODE=0 ./run_bench  to run with transpose vector 
+MODE=1 ./run_bench  to run with texture mamory  
 ```

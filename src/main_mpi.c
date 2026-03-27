@@ -24,13 +24,52 @@
 static void usage(const char *prog)
 {
     fprintf(stderr,
-            "Usage: mpirun -np <nprocs> %s <M> <N> <k> <log_path>\n"
+            "Usage: mpirun -np <nprocs> %s <M> <N> <k> <log_path> [mode]\n"
             "  nprocs   : number of MPI processes (P×Q chosen automatically)\n"
             "  M, N     : dimensions of matrix A (M rows, N columns)\n"
             "  k        : number of columns in the multivector X\n"
             "  log_path : path to the CSV log file\n",
+            "   mode     : 0 transpose (default), 1 for texture memory\n",
             prog);
 }
+
+
+
+/**
+ * Build the effective log path:
+ *   mode 0  -> <log_path>  (unchanged)
+ *   mode 1  -> insert "_texture" before the last '.' in log_path,
+ *              or append it if there is no extension.
+ *
+ * Caller must free() the returned string.
+ */
+static char *make_log_path(const char *base, int mode)
+{
+    if (mode != 1) {
+        char *p = (char *)malloc(strlen(base) + 1);
+        strcpy(p, base);
+        return p;
+    }
+
+    const char *suffix = "_texture";
+    const char *dot    = strrchr(base, '.');
+
+    if (dot == NULL) {
+        /* no extension: just append */
+        size_t len = strlen(base) + strlen(suffix) + 1;
+        char *p = (char *)malloc(len);
+        snprintf(p, len, "%s%s", base, suffix);
+        return p;
+    }
+
+    /* insert before the '.' */
+    size_t prefix_len = (size_t)(dot - base);
+    size_t len        = prefix_len + strlen(suffix) + strlen(dot) + 1;
+    char *p = (char *)malloc(len);
+    snprintf(p, len, "%.*s%s%s", (int)prefix_len, base, suffix, dot);
+    return p;
+}
+
 
 /**
  * Runs mpi_test_product NUM_INVOCATIONS times and returns a Bench struct
@@ -38,11 +77,11 @@ static void usage(const char *prog)
  * Y is zeroed before each invocation on rank 0.
  */
 static Bench run_parallel_matmul(float *A, float *X, float *Y,
-                                  int M, int N, int k)
+                                  int M, int N, int k, int mode)
 {
     Bench res, acc;
-    memset(&res, 0, sizeof(res));
-    memset(&acc, 0, sizeof(acc));
+    memset(&res,  0, sizeof(res));
+    memset(&acc,  0, sizeof(acc));
 
     int my_rank;
     MPI_Comm_rank(MPI_COMM_WORLD, &my_rank);
@@ -51,16 +90,14 @@ static Bench run_parallel_matmul(float *A, float *X, float *Y,
         if (my_rank == 0 && Y != NULL)
             memset(Y, 0, M * k * sizeof(float));
 
-        mpi_test_product(A, X, Y, M, N, k, &res);
-
-        // Accumulate all timing fields for averaging
+        mpi_test_product(A, X, Y, M, N, k, &res, mode);
+        
         acc.scatter_time  += res.scatter_time;
         acc.transfer_time += res.transfer_time;
         acc.product_time  += res.product_time;
         acc.total_time    += res.total_time;
     }
 
-    // Average over all invocations
     acc.scatter_time  /= NUM_INVOCATIONS;
     acc.transfer_time /= NUM_INVOCATIONS;
     acc.product_time  /= NUM_INVOCATIONS;
@@ -69,6 +106,7 @@ static Bench run_parallel_matmul(float *A, float *X, float *Y,
 
     return acc;
 }
+
 
 /**
  * Main entry point.
@@ -90,15 +128,34 @@ int main(int argc, char **argv)
     int N              = atoi(argv[2]);
     int k              = atoi(argv[3]);
     const char *log_path = argv[4];
+    int mode          = (argc >= 6) ? atoi(argv[5]) : 0;
 
-    // Rank 0 validates arguments; MPI_Abort stops all processes on error
+    if (mode < 0 || mode > 1){
+        if (my_rank == 0) {
+            fprintf(stderr, "ERROR: invalid mode %d\n", mode);
+        }
+        MPI_Finalize();
+        return EXIT_FAILURE;
+    }
+
+    /* Rank 0 validates and opens the log file */
+    char *effective_log = NULL;
     if (my_rank == 0) {
         if (M <= 0 || N <= 0 || k <= 0) {
             fprintf(stderr, "ERROR: M, N, k must be positive integers\n");
             MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
         }
-        if (logger_init(log_path) != 0) {
-            fprintf(stderr, "ERROR: could not open log file '%s'\n", log_path);
+
+        effective_log = make_log_path(log_path, mode);
+
+        printf("[MPI+CUDA] mode=%d (%s)  log -> %s\n",
+               mode,
+               mode == 0 ? "default/transpose" : "texture memory",
+               effective_log);
+
+        if (logger_init(effective_log) != 0) {
+            fprintf(stderr, "ERROR: could not open log file '%s'\n",
+                    effective_log);
             MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
         }
     }
@@ -112,26 +169,30 @@ int main(int argc, char **argv)
     }
 
     // Run benchmark
-    Bench res = run_parallel_matmul(A, X, Y, M, N, k);
+    Bench res = run_parallel_matmul(A, X, Y, M, N, k, mode);
 
     // Print and log results on rank 0 only
     if (my_rank == 0) {
         int grid_dims[2] = {0, 0};
         MPI_Dims_create(p, 2, grid_dims);
 
-        printf("[MPI+CUDA] P=%d Q=%d  M=%d N=%d k=%d  "
+        const char *mode_str = (mode == 0) ? "MPI+CUDA (transpose)" : "MPI+CUDA (texture)";
+
+        printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "
                "invocations=%d  avg_product=%.6f s  GFLOPS=%.4f\n",
+               mode_str,
                grid_dims[0], grid_dims[1],
                M, N, k,
                NUM_INVOCATIONS, res.product_time, res.gflops);
 
-        log_benchmark("MPI+CUDA", M, N, k,
+        log_benchmark(mode_str, M, N, k,
                       res.scatter_time, res.transfer_time,
                       res.product_time, res.total_time, res.gflops);
 
         free(A);
         free(X);
         free(Y);
+        free(effective_log);
         logger_close();
     }
 

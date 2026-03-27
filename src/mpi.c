@@ -290,7 +290,7 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
  * res     : [output] benchmark results (rank 0 only)
  */
 void mpi_test_product(float *A, float *X, float *Y,
-                      int M, int N, int k, Bench *res)
+                      int M, int N, int k, Bench *res, int mode)
 {
     static int debug_print_done = 0;
 
@@ -337,10 +337,12 @@ void mpi_test_product(float *A, float *X, float *Y,
 
     // Usiamo vettore X trasposto
     float *X_to_distribute = X; 
+    int did_transpose = 0;
 
     // trasponi solo se k piccolo
-    if (my_rank_world == 0 && k <= 20) {
+    if (mode == 0 && my_rank_world == 0 && k <= 20) {
         X_to_distribute = transpose_matrix(X, N, k);
+        did_transpose = 1;
     }
 
     scatter_matrix(A, M, N, &local_A, &mb, &nb);
@@ -379,7 +381,7 @@ void mpi_test_product(float *A, float *X, float *Y,
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_transfer_h2d_start = MPI_Wtime();
 
-    cuda_alloc_and_transfer(&cuda_ctx, local_A, local_X, mb, nb, k);
+    cuda_alloc_and_transfer(&cuda_ctx, local_A, local_X, mb, nb, k, mode);
 
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_transfer_h2d_end = MPI_Wtime();
@@ -388,7 +390,7 @@ void mpi_test_product(float *A, float *X, float *Y,
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_prod_start = MPI_Wtime();
 
-    cuda_exec_matmul(&cuda_ctx, mb, nb, k);
+    cuda_exec_matmul(&cuda_ctx, mb, nb, k, mode);
 
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_prod_end = MPI_Wtime();
@@ -397,7 +399,7 @@ void mpi_test_product(float *A, float *X, float *Y,
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_transfer_d2h_start = MPI_Wtime();
 
-    cuda_retrieve_and_free(&cuda_ctx, partial_Y, mb, k);
+    cuda_retrieve_and_free(&cuda_ctx, partial_Y, mb, k, mode);
 
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_transfer_d2h_end = MPI_Wtime();
@@ -434,7 +436,7 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_free(&CART_COMM);
     MPI_Comm_free(&WORLD_COMM);
 
-    if (my_rank_world == 0 && k <= 20 && X_to_distribute != X) {
+    if (my_rank_world == 0 && k <= 20 && did_transpose) {
         free(X_to_distribute);
     }
 }
