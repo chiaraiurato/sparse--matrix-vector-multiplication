@@ -20,9 +20,9 @@ TIMEOUT=${TIMEOUT:-60}
 run_mode(){
     local m="$1"
     case "$m" in 
-        "0") log="logs/test_transpose_p${NP}.csv" ;;
-        "1") log="logs/test_texture_p${NP}.csv" ;;
-        "2") log="logs/test_mpi_openmp_p${NP}.csv" ;;
+        "0") log="plot/test_transpose_p${NP}.csv" ;;
+        "1") log="plot/test_texture_p${NP}.csv" ;;
+        "2") log="plot/test_mpi_openmp_p${NP}.csv" ;;
         *) echo "Invalid mode $m. Use 0 for transpose or 1 for texture memory." ; exit 1 ;;
     esac
     echo "" 
