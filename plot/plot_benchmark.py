@@ -36,7 +36,8 @@ def load(path):
     df = pd.read_csv(path)
     df.columns = df.columns.str.strip()
     df["size"] = df["M"].astype(str) + "×" + df["N"].astype(str)
-    df["gflops_product"] = (2.0 * df["M"] * df["N"] * df["k"] / df["product_time"] / 1e9)
+    # Use the gflops column directly from CSV
+    df["gflops_product"] = df["gflops"]
     return df
 
 def get_gflops_prod(df, k, size_order):
@@ -88,7 +89,7 @@ SELECTED_SIZES = [("4000","4000"), ("12000","4000"), ("4000","8000"),
                   ("2000","2000"), ("1000","1000")]
 
 fig2, axes2 = plt.subplots(1, len(SELECTED_SIZES), figsize=(18, 4), sharey=False)
-fig2.suptitle("Scalability vs k (product_time only)", fontsize=13, fontweight="bold")
+fig2.suptitle("Scalability vs k ", fontsize=13, fontweight="bold")
 
 for ax, (M, N) in zip(axes2, SELECTED_SIZES):
     m_val, n_val = int(M), int(N)

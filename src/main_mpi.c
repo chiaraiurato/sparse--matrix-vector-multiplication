@@ -109,7 +109,7 @@ static Bench run_parallel_matmul(float *A, float *X, float *Y,
     acc.transfer_time /= NUM_INVOCATIONS;
     acc.product_time  /= NUM_INVOCATIONS;
     acc.total_time    /= NUM_INVOCATIONS;
-    acc.gflops         = (2.0 * M * N * k) / (acc.product_time * 1e9);
+    acc.gflops        /= NUM_INVOCATIONS;
 
     return acc;
 }
