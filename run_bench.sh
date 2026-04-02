@@ -5,6 +5,7 @@
 #   - M/N ratios: M=N, M=3*N, N=2*M  
 # MODE=0 -> default transpose 
 # MODE=1 -> texture memory
+# MODE=2 -> MPI + OpenMP
 # 
 
 set -e
@@ -18,11 +19,12 @@ TIMEOUT=${TIMEOUT:-60}
 
 run_mode(){
     local m="$1"
-    if [ "$m" = "0" ]; then 
-        log="logs/test_transpose_p${NP}.csv"
-    else
-        log="logs/test_texture_p${NP}.csv"
-    fi
+    case "$m" in 
+        "0") log="logs/test_transpose_p${NP}.csv" ;;
+        "1") log="logs/test_texture_p${NP}.csv" ;;
+        "2") log="logs/test_mpi_openmp_p${NP}.csv" ;;
+        *) echo "Invalid mode $m. Use 0 for transpose or 1 for texture memory." ; exit 1 ;;
+    esac
     echo "" 
     echo "----------------------------------------"
     echo "Mode $m | NP=$NP | log -> $log"
@@ -66,8 +68,27 @@ done
 
 echo "Done. Results written to $log"
 }
-case "$MODE" in 
-    "0") run_mode 0 ;;
-    "1") run_mode 1 ;;
-    *) echo "Invalid MODE. Use MODE=0 for transpose or MODE=1 for texture memory." ;;
+
+mode_label() {
+    case "$1" in
+        0) echo "MPI + CUDA (default/transpose)" ;;
+        1) echo "MPI + CUDA (texture memory)"    ;;
+        2) echo "MPI + OpenMP (CPU)"             ;;
+        *) echo "unknown"                        ;;
+    esac
+}
+
+
+case "$MODE" in
+    0) run_mode 0 ;;
+    1) run_mode 1 ;;
+    2) run_mode 2 ;;
+    *)
+        echo "ERROR: invalid or missing MODE."
+        echo "  Usage: MODE=<0|1|2> [NP=<n>] [TIMEOUT=<s>] $0"
+        echo "    0 = MPI + CUDA default/transpose"
+        echo "    1 = MPI + CUDA texture memory"
+        echo "    2 = MPI + OpenMP (pure CPU)"
+        exit 1
+        ;;
 esac

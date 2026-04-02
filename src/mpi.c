@@ -4,6 +4,7 @@
 #include <mpi.h>
 #include "../lib/utils.h"
 #include "../lib/mat_mul.h"
+#include "../lib/mat_mul_omp.h"
 
 /*
  * mpi.c
@@ -20,9 +21,15 @@
  *   1. Set up Cartesian communicator + ROW_COMM + COL_COMM
  *   2. scatter_matrix  -> each process receives its block of A
  *   3. distribute_X    -> each process receives its strip of X
- *   4. cuda_exec_matmul -> partial_Y = local_A * local_X  (CUDA kernel)
+ *   4a. [mode 0,1] cuda_exec_matmul -> partial_Y = local_A * local_X  (CUDA kernel)
+ *   4b. [mode 2]   omp_matmul       -> partial_Y = local_A * local_X  (OpenMP CPU)
  *   5. reduce_Y        -> sum partial results, gather on rank 0
  *   6. Cleanup
+ *
+ * mode values:
+ *   0 -> CUDA default (with optional transpose for small k)
+ *   1 -> CUDA texture memory
+ *   2 -> OpenMP CPU (no device transfer)
  */
 
 #define NDIMS 2
@@ -82,6 +89,7 @@ static void scatter_matrix(const float *global, int rows, int cols,
     *local_cols = my_nb;
     *local = (float *)malloc(my_mb * my_nb * sizeof(float));
 
+    /* *** VERSIONE P2P *** */
     if (my_rank_world == 0) {
         for (int pi = 0; pi < P; pi++) {
             int pmb, pr_off;
@@ -91,7 +99,7 @@ static void scatter_matrix(const float *global, int rows, int cols,
                 int pnb, pc_off;
                 block_size_for(cols, Q, pj, &pnb, &pc_off);
 
-                // Pack block (pi, pj) into a contiguous row-major buffer
+                /* Pack block (pi, pj) into a contiguous row-major buffer */
                 float *buf = (float *)malloc(pmb * pnb * sizeof(float));
                 for (int r = 0; r < pmb; r++) {
                     memcpy(buf + r * pnb,
@@ -117,10 +125,7 @@ static void scatter_matrix(const float *global, int rows, int cols,
     }
 }
 
-
-
 /* *** FUNZIONE PER LA TRASPOSIZIONE DEL VETTORE X SOLO IN CASO DI K PICCOLO *** */
-
 static float *transpose_matrix(const float *X, int rows, int cols)
 {
     float *XT = (float *)malloc(rows * cols * sizeof(float));
@@ -131,9 +136,6 @@ static float *transpose_matrix(const float *X, int rows, int cols)
 
     return XT;
 }
-
-
-
 
 /**
  * Distributes X (N×k) across the process grid columns.
@@ -149,6 +151,8 @@ static float *transpose_matrix(const float *X, int rows, int cols)
  * local_X  : [output] allocated local strip
  * nb       : number of rows in this process's strip (from block_size_for)
  */
+
+/* *** P2P version *** */
 static void distribute_X(const float *X_global, int N, int k,
                           float **local_X, int nb)
 {
@@ -207,12 +211,14 @@ static void reduce_Y(const float *partial_Y, float *Y_global,
     int block = mb * k;
 
     float *reduced = NULL;
+
     if (grid_col == 0)
-        reduced = (float *)malloc(block * sizeof(float));
+       reduced = (float *)malloc(block * sizeof(float));
 
     MPI_Reduce(partial_Y, reduced, block, MPI_FLOAT,
-               MPI_SUM, 0, ROW_COMM);
+              MPI_SUM, 0, ROW_COMM);
 
+    /* *** VERSIONE P2P *** */
     if (grid_col == 0) {
         if (my_rank_world == 0) {
             memcpy(Y_global, reduced, block * sizeof(float));
@@ -262,48 +268,35 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
 }
 
 /**
- * Prints a global row-major matrix. Called only by rank 0.
- */
-// static void debug_print_global_matrix(const float *mat, int rows, int cols,
-//                                        const char *name)
-// {
-//     printf("\n=== %s global (%d x %d) ===\n", name, rows, cols);
-//     for (int i = 0; i < rows; i++) {
-//         printf("  ");
-//         for (int j = 0; j < cols; j++)
-//             printf("%7.2f ", mat[i * cols + j]);
-//         printf("\n");
-//     }
-//     fflush(stdout);
-// }
-
-/**
  * Computes Y = A * X distributed over a P×Q process grid and records timings.
  *
  * A, X, Y are only allocated on rank 0; all other ranks pass NULL.
  * Timing results are written into *res only by rank 0.
  * The H<->D transfer time is measured separately and stored in res->transfer_time;
- * only the CUDA kernel time is stored in res->product_time and used for GFLOPS.
+ * only the compute kernel time is stored in res->product_time and used for GFLOPS.
  *
  * A, X, Y : global matrices (rank 0 only)
  * M, N, k : global dimensions
  * res     : [output] benchmark results (rank 0 only)
+ * mode    : 0 = CUDA default/transpose, 1 = CUDA texture, 2 = OpenMP CPU
  */
 void mpi_test_product(float *A, float *X, float *Y,
                       int M, int N, int k, Bench *res, int mode)
 {
     static int debug_print_done = 0;
 
-    // Set up communicators and Cartesian grid
+    /* Set up communicators and Cartesian grid */
     MPI_Comm_dup(MPI_COMM_WORLD, &WORLD_COMM);
     MPI_Comm_rank(WORLD_COMM, &my_rank_world);
-    cuda_set_device(my_rank_world);
 
-    // Verifica quale device è stato assegnato
-    int assigned_device;
-    cudaGetDevice(&assigned_device);
-    //fprintf(stderr, "[rank %d] using GPU %d\n", my_rank_world, assigned_device);
+    /* Only assign CUDA device for CUDA modes */
+    if (mode != 2) {
+        cuda_set_device(my_rank_world);
 
+        int assigned_device;
+        cudaGetDevice(&assigned_device);
+        /* fprintf(stderr, "[rank %d] using GPU %d\n", my_rank_world, assigned_device); */
+    }
 
     int p;
     MPI_Comm_size(WORLD_COMM, &p);
@@ -322,43 +315,32 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_split(CART_COMM, grid_row, grid_col, &ROW_COMM);
     MPI_Comm_split(CART_COMM, grid_col, grid_row, &COL_COMM);
 
-    if (my_rank_world == 0) {
-        // debug_print_global_matrix(A, M, N, "A");
-        // debug_print_global_matrix(X, N, k, "X");
-    }
     MPI_Barrier(WORLD_COMM);
 
-    // Scatter A and X to all processes
+    /* ------------------------------------------------------------------
+     * Scatter A and distribute X
+     * ------------------------------------------------------------------ */
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_scatter_start = MPI_Wtime();
 
     float *local_A = NULL, *local_X = NULL;
     int mb, nb;
 
-    // Usiamo vettore X trasposto
-    float *X_to_distribute = X; 
+    /* Transpose X only for CUDA mode 0 with small k */
+    float *X_to_distribute = X;
     int did_transpose = 0;
 
-    // trasponi solo se k piccolo
     if (mode == 0 && my_rank_world == 0 && k <= 20) {
         X_to_distribute = transpose_matrix(X, N, k);
         did_transpose = 1;
     }
 
     scatter_matrix(A, M, N, &local_A, &mb, &nb);
-
-    // Se abbiamo trasposto X, dobbiamo adattare la distribuzione e la moltiplicazione
-    if(k <= 20) {
-        // Se k è piccolo, distribuiamo X trasposto (k×N) e adattiamo la moltiplicazione
-        distribute_X(X_to_distribute, N, k, &local_X, nb);
-    } else {
-        // Altrimenti, distribuiamo X normalmente (N×k)
-        distribute_X(X_to_distribute, N, k, &local_X, nb);
-    }
+    distribute_X(X_to_distribute, N, k, &local_X, nb);
 
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_scatter_end = MPI_Wtime();
-    
+
     if (!debug_print_done) {
         if (my_rank_world == 0)
             printf("\n=== after scatter ===\n");
@@ -366,56 +348,75 @@ void mpi_test_product(float *A, float *X, float *Y,
 
         if (my_rank_world == 0)
             printf("\n--- local_X ---\n");
-        debug_print_local_matrix(local_X, nb, k, "local_X");
-        if (k <= 20)
+        if (mode == 0 && k <= 20)
             debug_print_local_matrix(local_X, k, nb, "local_X_T");
         else
             debug_print_local_matrix(local_X, nb, k, "local_X");
     }
 
-
+    /* ------------------------------------------------------------------
+     * Local matrix product: CUDA (mode 0,1) or OpenMP (mode 2)
+     * ------------------------------------------------------------------ */
     float *partial_Y = (float *)malloc(mb * k * sizeof(float));
+    memset(partial_Y, 0, mb * k * sizeof(float));
 
-    // Transfer local_A and local_X to device
-    CudaCtx cuda_ctx;
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
-    double t_transfer_h2d_start = MPI_Wtime();
+    double t_transfer_h2d_start, t_transfer_h2d_end;
+    double t_transfer_d2h_start, t_transfer_d2h_end;
+    double t_prod_start,         t_prod_end;
 
-    cuda_alloc_and_transfer(&cuda_ctx, local_A, local_X, mb, nb, k, mode);
+    if (mode == 2) {
+        /* ---- OpenMP path: pure CPU, no device transfer ---- */
+        if (res != NULL) MPI_Barrier(WORLD_COMM);
 
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
-    double t_transfer_h2d_end = MPI_Wtime();
+        t_transfer_h2d_start = MPI_Wtime();
+        t_transfer_h2d_end   = t_transfer_h2d_start;   /* no transfer */
 
-    // CUDA kernel time measurement
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
-    double t_prod_start = MPI_Wtime();
+        if (res != NULL) MPI_Barrier(WORLD_COMM);
+        t_prod_start = MPI_Wtime();
 
-    cuda_exec_matmul(&cuda_ctx, mb, nb, k, mode);
+        omp_matmul(local_A, local_X, partial_Y, mb, nb, k);
 
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
-    double t_prod_end = MPI_Wtime();
+        if (res != NULL) MPI_Barrier(WORLD_COMM);
+        t_prod_end = MPI_Wtime();
 
-    // Transfer result back to host and free device buffers
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
-    double t_transfer_d2h_start = MPI_Wtime();
+        t_transfer_d2h_start = t_prod_end;
+        t_transfer_d2h_end   = t_prod_end;              /* no transfer */
 
-    cuda_retrieve_and_free(&cuda_ctx, partial_Y, mb, k, mode);
+    } else {
+        /* ---- CUDA path: mode 0 (default/transpose) or mode 1 (texture) ---- */
+        CudaCtx cuda_ctx;
 
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
-    double t_transfer_d2h_end = MPI_Wtime();
+        if (res != NULL) MPI_Barrier(WORLD_COMM);
+        t_transfer_h2d_start = MPI_Wtime();
+        cuda_alloc_and_transfer(&cuda_ctx, local_A, local_X, mb, nb, k, mode);
+        if (res != NULL) MPI_Barrier(WORLD_COMM);
+        t_transfer_h2d_end = MPI_Wtime();
 
-    
+        if (res != NULL) MPI_Barrier(WORLD_COMM);
+        t_prod_start = MPI_Wtime();
+        cuda_exec_matmul(&cuda_ctx, mb, nb, k, mode);
+        if (res != NULL) MPI_Barrier(WORLD_COMM);
+        t_prod_end = MPI_Wtime();
+
+        if (res != NULL) MPI_Barrier(WORLD_COMM);
+        t_transfer_d2h_start = MPI_Wtime();
+        cuda_retrieve_and_free(&cuda_ctx, partial_Y, mb, k, mode);
+        if (res != NULL) MPI_Barrier(WORLD_COMM);
+        t_transfer_d2h_end = MPI_Wtime();
+    }
+
     if (!debug_print_done) {
         if (my_rank_world == 0)
-            printf("\n=== after cuda_exec_matmul ===\n");
+            printf("\n=== after product (mode=%d) ===\n", mode);
         debug_print_local_matrix(partial_Y, mb, k, "partial_Y");
-
         debug_print_done = 1;
     }
 
     reduce_Y(partial_Y, Y, mb, k, M);
 
-    // Store timing results on rank 0
+    /* ------------------------------------------------------------------
+     * Store timing results (identical for all modes)
+     * ------------------------------------------------------------------ */
     if (res != NULL && my_rank_world == 0) {
         res->scatter_time  = t_scatter_end - t_scatter_start;
         res->product_time  = t_prod_end    - t_prod_start;
@@ -427,7 +428,7 @@ void mpi_test_product(float *A, float *X, float *Y,
         res->gflops        = (2.0 * M * N * k) / (res->product_time * 1e9);
     }
 
-    // Cleanup
+    /* Cleanup */
     free(local_A);
     free(local_X);
     free(partial_Y);
@@ -436,7 +437,6 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_free(&CART_COMM);
     MPI_Comm_free(&WORLD_COMM);
 
-    if (my_rank_world == 0 && k <= 20 && did_transpose) {
+    if (my_rank_world == 0 && did_transpose)
         free(X_to_distribute);
-    }
 }
