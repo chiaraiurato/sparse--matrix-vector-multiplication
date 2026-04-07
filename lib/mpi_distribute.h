@@ -2,6 +2,7 @@
 #define MPI_H
 
 #include <mpi.h>
+#include "../lib/utils.h"
 
 /* --------------------------------------------------------------------------
  * 2D process grid descriptor

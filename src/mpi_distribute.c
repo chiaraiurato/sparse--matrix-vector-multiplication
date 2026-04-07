@@ -5,7 +5,6 @@
 #include "../lib/utils.h"
 #include "../lib/mat_mul.h"
 #include "../lib/mat_mul_omp.h"
-
 /*
  * mpi.c
  *
@@ -125,7 +124,6 @@ static void scatter_matrix(const float *global, int rows, int cols,
     }
 }
 
-/* *** FUNZIONE PER LA TRASPOSIZIONE DEL VETTORE X SOLO IN CASO DI K PICCOLO *** */
 static float *transpose_matrix(const float *X, int rows, int cols)
 {
     float *XT = (float *)malloc(rows * cols * sizeof(float));
@@ -325,18 +323,9 @@ void mpi_test_product(float *A, float *X, float *Y,
 
     float *local_A = NULL, *local_X = NULL;
     int mb, nb;
-
-    /* Transpose X only for CUDA mode 0 with small k */
-    float *X_to_distribute = X;
-    int did_transpose = 0;
-
-    if (mode == 0 && my_rank_world == 0 && k <= 20) {
-        X_to_distribute = transpose_matrix(X, N, k);
-        did_transpose = 1;
-    }
-
+    
     scatter_matrix(A, M, N, &local_A, &mb, &nb);
-    distribute_X(X_to_distribute, N, k, &local_X, nb);
+    distribute_X(X, N, k, &local_X, nb);
 
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_scatter_end = MPI_Wtime();
@@ -348,7 +337,7 @@ void mpi_test_product(float *A, float *X, float *Y,
 
         if (my_rank_world == 0)
             printf("\n--- local_X ---\n");
-        if (mode == 0 && k <= 20)
+        if (mode == 0 && k < 20)
             debug_print_local_matrix(local_X, k, nb, "local_X_T");
         else
             debug_print_local_matrix(local_X, nb, k, "local_X");
@@ -437,6 +426,6 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_free(&CART_COMM);
     MPI_Comm_free(&WORLD_COMM);
 
-    if (my_rank_world == 0 && did_transpose)
-        free(X_to_distribute);
+    if (my_rank_world == 0)
+        free(X);
 }

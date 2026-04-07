@@ -5,7 +5,8 @@
 #include "../lib/logger.h"
 #include "../lib/utils.h"
 #include "../lib/matrix.h"
-#include "../lib/mpi.h"
+#include "../lib/mpi_distribute.h"
+#include "../lib/validation.h"
 
 /*
  * main_mpi.c
@@ -29,14 +30,15 @@
 static void usage(const char *prog)
 {
     fprintf(stderr,
-            "Usage: mpirun -np <nprocs> %s <M> <N> <k> <log_path> [mode]\n"
+            "Usage: mpirun -np <nprocs> %s <M> <N> <k> <log_path> [mode] [validate]\n"
             "  nprocs   : number of MPI processes (P×Q chosen automatically)\n"
             "  M, N     : dimensions of matrix A (M rows, N columns)\n"
             "  k        : number of columns in the multivector X\n"
             "  log_path : path to the CSV log file\n"
             "  mode     : 0 = CUDA default/transpose (default)\n"
             "             1 = CUDA texture memory\n"
-            "             2 = OpenMP CPU\n",
+            "             2 = OpenMP CPU\n"
+            "  validate : 1 = check result against serial reference (default 0)\n",
             prog);
 }
 
@@ -53,24 +55,22 @@ static char *make_log_path(const char *base, int mode)
     const char *suffix = (mode == 1) ? "_texture"
                        : (mode == 2) ? "_openmp"
                        :               NULL;
-
+ 
     if (suffix == NULL) {
         char *p = (char *)malloc(strlen(base) + 1);
         strcpy(p, base);
         return p;
     }
-
+ 
     const char *dot = strrchr(base, '.');
-
+ 
     if (dot == NULL) {
-        /* no extension: just append */
         size_t len = strlen(base) + strlen(suffix) + 1;
         char *p = (char *)malloc(len);
         snprintf(p, len, "%s%s", base, suffix);
         return p;
     }
-
-    /* insert before the '.' */
+ 
     size_t prefix_len = (size_t)(dot - base);
     size_t len        = prefix_len + strlen(suffix) + strlen(dot) + 1;
     char *p = (char *)malloc(len);
@@ -103,6 +103,7 @@ static Bench run_parallel_matmul(float *A, float *X, float *Y,
         acc.transfer_time += res.transfer_time;
         acc.product_time  += res.product_time;
         acc.total_time    += res.total_time;
+        acc.gflops        += res.gflops;
     }
 
     acc.scatter_time  /= NUM_INVOCATIONS;
@@ -130,11 +131,12 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    int M              = atoi(argv[1]);
-    int N              = atoi(argv[2]);
-    int k              = atoi(argv[3]);
+    int M                = atoi(argv[1]);
+    int N                = atoi(argv[2]);
+    int k                = atoi(argv[3]);
     const char *log_path = argv[4];
-    int mode           = (argc >= 6) ? atoi(argv[5]) : 0;
+    int mode             = (argc >= 6) ? atoi(argv[5]) : 0;
+    int do_validate      = (argc >= 7) ? atoi(argv[6]) : 0;
 
     if (mode < 0 || mode > 2) {
         if (my_rank == 0)
@@ -153,11 +155,12 @@ int main(int argc, char **argv)
 
         effective_log = make_log_path(log_path, mode);
 
-        const char *mode_label = (mode == 0) ? "CUDA default/transpose"
+        const char *mode_label = (mode == 0) ? "CUDA rowwise"
                                : (mode == 1) ? "CUDA texture memory"
                                :               "OpenMP CPU";
-        printf("[MPI] mode=%d (%s)  log -> %s\n",
-               mode, mode_label, effective_log);
+
+        printf("[MPI] mode=%d (%s)  log -> %s  validate=%d\n",
+               mode, mode_label, effective_log, do_validate);
 
         if (logger_init(effective_log) != 0) {
             fprintf(stderr, "ERROR: could not open log file '%s'\n",
@@ -196,6 +199,12 @@ int main(int argc, char **argv)
         log_benchmark(mode_str, M, N, k,
                       res.scatter_time, res.transfer_time,
                       res.product_time, res.total_time, res.gflops);
+        
+        if (do_validate) {
+            ValidationResult vr = validate_result(A, X, Y, M, N, k);
+            print_validation(&vr);
+            log_validation(effective_log, &vr, mode_str);
+        }
 
         free(A);
         free(X);

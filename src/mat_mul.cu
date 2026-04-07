@@ -20,6 +20,11 @@
 #define TILE_N 16
 #define TILE_K 32
 
+#include "cuda/kernel-rowwise.cuh"
+#include "cuda/kernel-tiled.cuh"
+#include "cuda/kernel-texture.cuh"
+
+
 #define CUDA_CHECK(call)                                                    \
     do {                                                                    \
         cudaError_t _e = (call);                                            \
@@ -29,170 +34,6 @@
             exit(EXIT_FAILURE);                                             \
         }                                                                   \
     } while (0)
-
-/**
- * Tiled matrix-multivector product using shared memory.
- *
- * Grid  : (ceil(k/TILE_K),  ceil(mb/TILE_M))
- * Block : (TILE_K, TILE_M)  ->  threadIdx.x = column j, threadIdx.y = row i
- *
- * Each thread accumulates one element of Y by iterating over TILE_N-wide
- * tiles of A and X loaded into shared memory, reducing global memory traffic.
- *
- * A: mb x nb  (row-major)
- * X: nb x k   (row-major)
- * Y: mb x k   (row-major)
- */
-__global__ void matmul_tiled(const float * __restrict__ A,
-                                    const float * __restrict__ X,
-                                    float       * __restrict__ Y,
-                                    int mb, int nb, int k)
-{
-    __shared__ float sA[TILE_M][TILE_N];
-    __shared__ float sX[TILE_N][TILE_K];
-
-    int global_i = blockIdx.y * TILE_M + threadIdx.y;  // row of Y
-    int global_j = blockIdx.x * TILE_K + threadIdx.x;  // column of Y
-
-    float acc = 0.0f;
-
-    // Iterate over tiles along the reduction dimension nb
-    for (int t = 0; t < (nb + TILE_N - 1) / TILE_N; t++) {
-
-        int a_col = t * TILE_N + threadIdx.x;   // column index in A
-        int x_row = t * TILE_N + threadIdx.y;   // row index in X
-
-        // Load tile of A into shared memory (zero-pad out-of-bounds)
-        sA[threadIdx.y][threadIdx.x] =
-            (global_i < mb && a_col < nb) ? A[global_i * nb + a_col] : 0.0f;
-
-        // Load tile of X into shared memory (zero-pad out-of-bounds)
-        sX[threadIdx.y][threadIdx.x] =
-            (x_row < nb && global_j < k)  ? X[x_row  *  k + global_j] : 0.0f;
-
-        __syncthreads();
-
-        // Dot product over the tile
-        #pragma unroll
-        for (int l = 0; l < TILE_N; l++)
-            acc += sA[threadIdx.y][l] * sX[l][threadIdx.x];
-
-        __syncthreads();
-    }
-
-    // Write result 
-    if (global_i < mb && global_j < k)
-        Y[global_i * k + global_j] = acc;
-}
-
-/**
- * Row-wise matrix-multivector product.
- *
- * Each thread computes one full row of Y.
- * More efficient than the tiled kernel for small k (3, 6, 8) because
- * tile padding would waste most threads in a 2D block.
- *
- * Grid  : (ceil(mb / 256),)
- * Block : (256,)
- */
-// __global__ void matmul_rowwise(const float * __restrict__ A,
-//                                       const float * __restrict__ X,
-//                                       float       * __restrict__ Y,
-//                                       int mb, int nb, int k)
-// {
-//     int i = blockIdx.x * blockDim.x + threadIdx.x;
-//     if (i >= mb) return;
-
-//     for (int j = 0; j < k; j++) {
-//         float acc = 0.0f;
-//         for (int l = 0; l < nb; l++)
-//             // A[i][l] * X[l][j]
-//             acc += A[i * nb + l] * X[l * k + j];
-//         Y[i * k + j] = acc;
-//     }
-// }
-
-
-/* *** KERNEL 2 DA USARE PER IL VETTORE TRASPOSTO *** */
-
-__global__ void matmul_rowwise(const float *A,
-                               const float *X,
-                               float *Y,
-                               int mb, int nb, int k,
-                               int transposed)
-{
-    int i = blockIdx.x * blockDim.x + threadIdx.x;
-    if (i >= mb) return;
-
-    for (int j = 0; j < k; j++) {
-
-        float acc = 0.0f;
-
-        for (int l = 0; l < nb; l++) {
-
-            if (transposed)
-                acc += A[i * nb + l] * X[j * nb + l];
-            else
-                acc += A[i * nb + l] * X[l * k + j];
-        }
-
-        Y[i * k + j] = acc;
-    }
-}
-
-
-/* *** KERNEL 3 TEXTURE MEMORY mode == 1 *** 
-* X is bound as a cudaTextureObject_t (2D, float).
- * tex2D(tex, x, y) fetches element at column x, row y of the texture.
- * X is stored as (nb x k) row-major, so tex2D(tex, j, l) = X[l*k + j].
- *
- * Grid  : (ceil(k/TILE_K), ceil(mb/TILE_M))
- * Block : (TILE_K, TILE_M) */
-
-__global__ void matmul_texture(const float * __restrict__ A,
-                                cudaTextureObject_t       texX,
-                                float       * __restrict__ Y,
-                                int mb, int nb, int k)
-{
-    __shared__ float sA[TILE_M][TILE_N];
-    __shared__ float sX[TILE_N][TILE_K];
-
-    int global_i = blockIdx.y * TILE_M + threadIdx.y;
-    int global_j = blockIdx.x * TILE_K + threadIdx.x;
-
-    float acc = 0.0f;
-
-    for (int t = 0; t < (nb + TILE_N - 1) / TILE_N; t++) {
-        int a_col = t * TILE_N + threadIdx.x;
-        int x_row = t * TILE_N + threadIdx.y;
-
-        /* Load tile of A from global memory */
-        sA[threadIdx.y][threadIdx.x] =
-            (global_i < mb && a_col < nb) ? A[global_i * nb + a_col] : 0.0f;
-
-        /*
-         * Load tile of X via texture cache.
-         * tex2D(texX, col, row) -> X[x_row * k + global_j]
-         * Column = global_j  (x-coordinate in texture)
-         * Row    = x_row     (y-coordinate in texture)
-         */
-        sX[threadIdx.y][threadIdx.x] =
-            (x_row < nb && global_j < k)
-                ? tex2D<float>(texX, (float)global_j, (float)x_row)
-                : 0.0f;
-
-        __syncthreads();
-
-        #pragma unroll
-        for (int l = 0; l < TILE_N; l++)
-            acc += sA[threadIdx.y][l] * sX[l][threadIdx.x];
-
-        __syncthreads();
-    }
-
-    if (global_i < mb && global_j < k)
-        Y[global_i * k + global_j] = acc;
-}
 
 
 extern "C" void cuda_set_device(int rank)
@@ -230,10 +71,7 @@ extern "C" void cuda_local_matmul(const float *local_A,
         // Small k (3, 6, 8): one thread per row, 256 threads per block
         int threads = 256;
         int blocks  = (mb + threads - 1) / threads;
-        //matmul_rowwise<<<blocks, threads>>>(d_A, d_X, d_Y, mb, nb, k);
-        int transposed = 0;
-
-        matmul_rowwise<<<blocks, threads>>>(d_A, d_X, d_Y, mb, nb, k,transposed);
+        matmul_rowwise<<<blocks, threads>>>(d_A, d_X, d_Y, mb, nb, k);
     } else {
         // Larger k (20, 32): tiled 2D kernel, block = (TILE_K, TILE_M) = 512 threads
         dim3 block(TILE_K, TILE_M);
@@ -359,43 +197,29 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
         ctx->d_X = NULL;
 
     } else {
-        /* ── Default mode: flat device buffer for X ──────────────────── */
+        /* ── Default mode: X normal ──────────────────── */
+        CUDA_CHECK(cudaMalloc(&ctx->d_X, nb * k * sizeof(float)));
+        CUDA_CHECK(cudaMemcpy(ctx->d_X, 
+                              local_X, 
+                              nb * k * sizeof(float), 
+                              cudaMemcpyHostToDevice));
+
+        fprintf(stderr, "[CUDA] Using X normal\n");
+        ctx->cuArray = NULL;
+        ctx->texX    = 0;
+
         // CUDA_CHECK(cudaMalloc(&ctx->d_X, nb * k * sizeof(float)));
-        // CUDA_CHECK(cudaMemcpy(ctx->d_X, local_X,
-        //                       nb * k * sizeof(float), cudaMemcpyHostToDevice));
+        // float *X_T = transpose_X(local_X, nb, k);
+
+        // CUDA_CHECK(cudaMemcpy(ctx->d_X,
+        //                       X_T,
+        //                       nb * k * sizeof(float),
+        //                       cudaMemcpyHostToDevice));
+        // free(X_T);
+
+        // fprintf(stderr, "[CUDA] Using TRANSPOSED X (copied to device)\n");
         // ctx->cuArray  = NULL;
         // ctx->texX     = 0;
-        int use_transpose = (k <= TILE_K/2);   // stessa logica che usi nel kernel
-
-    CUDA_CHECK(cudaMalloc(&ctx->d_X, nb * k * sizeof(float)));
-
-    if (use_transpose) {
-
-        /* Create transposed version of X on host */
-        float *X_T = transpose_X(local_X, nb, k);
-
-        CUDA_CHECK(cudaMemcpy(ctx->d_X,
-                              X_T,
-                              nb * k * sizeof(float),
-                              cudaMemcpyHostToDevice));
-
-        free(X_T);
-
-        fprintf(stderr, "[CUDA] Using TRANSPOSED X\n");
-
-    } else {
-
-        CUDA_CHECK(cudaMemcpy(ctx->d_X,
-                              local_X,
-                              nb * k * sizeof(float),
-                              cudaMemcpyHostToDevice));
-
-        fprintf(stderr, "[CUDA] Using NORMAL X\n");
-    }
-
-    ctx->cuArray  = NULL;
-    ctx->texX     = 0;
-
 
     }
 }
@@ -429,9 +253,8 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode)
         if (k <= TILE_K / 2) {
             int threads    = 256;
             int blocks_1d  = (mb + threads - 1) / threads;
-            int transposed = (k <= TILE_K/2) ? 1 : 0;
             matmul_rowwise<<<blocks_1d, threads>>>(
-                ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k, transposed);
+                ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
         } else {
             dim3 block(TILE_K, TILE_M);
             dim3 grid((k  + TILE_K - 1) / TILE_K,
