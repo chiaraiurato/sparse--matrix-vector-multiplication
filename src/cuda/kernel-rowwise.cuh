@@ -26,20 +26,3 @@ __global__ void matmul_rowwise(const float * __restrict__ A,
         Y[i * k + j] = acc;
     }
 }
-
-// __global__ void matmul_rowwise_transposed(const float *A, const float *X, float *Y, 
-//                                           int mb, int nb, int k) 
-// {
-//     int i = blockIdx.x * blockDim.x + threadIdx.x;
-//     if (i >= mb) return;
-
-//     for (int j = 0; j < k; j++) {
-//         float acc = 0.0f;
-        
-//         for (int l = 0; l < nb; l++) {
-//             // A[i][l] * X_T[j][l] 
-//             acc += A[i * nb + l] * X[j * nb + l];
-//         }
-//         Y[i * k + j] = acc;
-//     }
-// }

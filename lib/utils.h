@@ -37,4 +37,7 @@ double now(void);
 
 double compute_gflops_dense(double duration, int M, int N, int k);
 
+void print_matrix(const char *name, const float *mat, int rows, int cols);
+void print_assignment(const float *A, const float *X, const float *Y, int M, int N, int k);
+
 #endif // UTILS_H

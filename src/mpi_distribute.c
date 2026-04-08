@@ -276,25 +276,18 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
  * A, X, Y : global matrices (rank 0 only)
  * M, N, k : global dimensions
  * res     : [output] benchmark results (rank 0 only)
- * mode    : 0 = CUDA default/transpose, 1 = CUDA texture, 2 = OpenMP CPU
+ * mode    : 0 = CUDA row-wise, 1 = CUDA tiled, 2 = texture memory
  */
 void mpi_test_product(float *A, float *X, float *Y,
                       int M, int N, int k, Bench *res, int mode)
 {
-    static int debug_print_done = 0;
+    static int debug_print_done = 1;
 
     /* Set up communicators and Cartesian grid */
     MPI_Comm_dup(MPI_COMM_WORLD, &WORLD_COMM);
     MPI_Comm_rank(WORLD_COMM, &my_rank_world);
 
-    /* Only assign CUDA device for CUDA modes */
-    if (mode != 2) {
-        cuda_set_device(my_rank_world);
-
-        int assigned_device;
-        cudaGetDevice(&assigned_device);
-        /* fprintf(stderr, "[rank %d] using GPU %d\n", my_rank_world, assigned_device); */
-    }
+    cuda_set_device(my_rank_world);
 
     int p;
     MPI_Comm_size(WORLD_COMM, &p);
@@ -337,14 +330,12 @@ void mpi_test_product(float *A, float *X, float *Y,
 
         if (my_rank_world == 0)
             printf("\n--- local_X ---\n");
-        if (mode == 0 && k < 20)
-            debug_print_local_matrix(local_X, k, nb, "local_X_T");
-        else
-            debug_print_local_matrix(local_X, nb, k, "local_X");
+
+        debug_print_local_matrix(local_X, nb, k, "local_X");
     }
 
     /* ------------------------------------------------------------------
-     * Local matrix product: CUDA (mode 0,1) or OpenMP (mode 2)
+     * Local matrix product: CUDA (mode 0,1,2) 
      * ------------------------------------------------------------------ */
     float *partial_Y = (float *)malloc(mb * k * sizeof(float));
     memset(partial_Y, 0, mb * k * sizeof(float));
@@ -353,46 +344,45 @@ void mpi_test_product(float *A, float *X, float *Y,
     double t_transfer_d2h_start, t_transfer_d2h_end;
     double t_prod_start,         t_prod_end;
 
-    if (mode == 2) {
-        /* ---- OpenMP path: pure CPU, no device transfer ---- */
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
+    // if (mode == 2) {
+    //     /* ---- OpenMP path: pure CPU, no device transfer ---- */
+    //     if (res != NULL) MPI_Barrier(WORLD_COMM);
 
-        t_transfer_h2d_start = MPI_Wtime();
-        t_transfer_h2d_end   = t_transfer_h2d_start;   /* no transfer */
+    //     t_transfer_h2d_start = MPI_Wtime();
+    //     t_transfer_h2d_end   = t_transfer_h2d_start;   
 
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
-        t_prod_start = MPI_Wtime();
+    //     if (res != NULL) MPI_Barrier(WORLD_COMM);
+    //     t_prod_start = MPI_Wtime();
 
-        omp_matmul(local_A, local_X, partial_Y, mb, nb, k);
+    //     omp_matmul(local_A, local_X, partial_Y, mb, nb, k);
 
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
-        t_prod_end = MPI_Wtime();
+    //     if (res != NULL) MPI_Barrier(WORLD_COMM);
+    //     t_prod_end = MPI_Wtime();
 
-        t_transfer_d2h_start = t_prod_end;
-        t_transfer_d2h_end   = t_prod_end;              /* no transfer */
+    //     t_transfer_d2h_start = t_prod_end;
+    //     t_transfer_d2h_end   = t_prod_end;
 
-    } else {
-        /* ---- CUDA path: mode 0 (default/transpose) or mode 1 (texture) ---- */
-        CudaCtx cuda_ctx;
+    // } else {
+    CudaCtx cuda_ctx;
 
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
-        t_transfer_h2d_start = MPI_Wtime();
-        cuda_alloc_and_transfer(&cuda_ctx, local_A, local_X, mb, nb, k, mode);
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
-        t_transfer_h2d_end = MPI_Wtime();
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    t_transfer_h2d_start = MPI_Wtime();
+    cuda_alloc_and_transfer(&cuda_ctx, local_A, local_X, mb, nb, k, mode);
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    t_transfer_h2d_end = MPI_Wtime();
 
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
-        t_prod_start = MPI_Wtime();
-        cuda_exec_matmul(&cuda_ctx, mb, nb, k, mode);
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
-        t_prod_end = MPI_Wtime();
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    t_prod_start = MPI_Wtime();
+    cuda_exec_matmul(&cuda_ctx, mb, nb, k, mode);
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    t_prod_end = MPI_Wtime();
 
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
-        t_transfer_d2h_start = MPI_Wtime();
-        cuda_retrieve_and_free(&cuda_ctx, partial_Y, mb, k, mode);
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
-        t_transfer_d2h_end = MPI_Wtime();
-    }
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    t_transfer_d2h_start = MPI_Wtime();
+    cuda_retrieve_and_free(&cuda_ctx, partial_Y, mb, k, mode);
+    if (res != NULL) MPI_Barrier(WORLD_COMM);
+    t_transfer_d2h_end = MPI_Wtime();
+    
 
     if (!debug_print_done) {
         if (my_rank_world == 0)
@@ -426,6 +416,6 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_free(&CART_COMM);
     MPI_Comm_free(&WORLD_COMM);
 
-    if (my_rank_world == 0)
-        free(X);
+    // if (my_rank_world == 0)
+    //     free(X_T);
 }

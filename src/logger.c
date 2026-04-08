@@ -53,7 +53,7 @@ void logger_close(void) {
  * For the MPI-only implementation, pass 0.0 for transfer_time.
  * For the MPI+CUDA implementation, all fields are meaningful.
  *
- * name          : label for this run (e.g. "Serial", "MPI", "MPI+CUDA")
+ * name          : label for this run (e.g. "Serial", "MPI+CUDA")
  * M, N, k       : matrix dimensions
  * scatter_time  : time spent in scatter/distribute (seconds)
  * transfer_time : time spent in H<->D transfers (seconds, CUDA only)

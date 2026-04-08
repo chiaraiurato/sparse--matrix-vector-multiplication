@@ -3,27 +3,25 @@
 # Runs the serial dense matmul benchmark for all required test cases:
 #   - k values : 3, 6, 8, 20, 32  
 #   - M/N ratios: M=N, M=3*N, N=2*M  
-# MODE=0 -> default transpose 
-# MODE=1 -> texture memory
-# MODE=2 -> MPI + OpenMP
+# MODE=0 -> row-wise kernel 
+# MODE=1 -> tiled kernel
+# MODE=2 -> texture memory kernel
 # 
 
 set -e
 
 mkdir -p logs
-#BIN="./build/parallel-matrix-vector-multiplication"
 BIN="./build/main_mpi"
-#LOG="logs/test_transpose_p4.csv"
 NP=${NP:-4}
 TIMEOUT=${TIMEOUT:-60}
 
 run_mode(){
     local m="$1"
     case "$m" in 
-        "0") log="plot/test_transpose_p${NP}.csv" ;;
-        "1") log="plot/test_texture_p${NP}.csv" ;;
-        "2") log="plot/test_mpi_openmp_p${NP}.csv" ;;
-        *) echo "Invalid mode $m. Use 0 for transpose or 1 for texture memory." ; exit 1 ;;
+        "0") log="plot/test_rowwise_p${NP}.csv" ;;
+        "1") log="plot/test_tiled_p${NP}.csv" ;;
+        "2") log="plot/test_texture_p${NP}.csv" ;;
+        *) echo "Invalid mode $m. Use 0 for row-wise, 1 for tiled, or 2 for texture memory." ; exit 1 ;;
     esac
     echo "" 
     echo "----------------------------------------"
@@ -71,9 +69,9 @@ echo "Done. Results written to $log"
 
 mode_label() {
     case "$1" in
-        0) echo "MPI + CUDA (default/transpose)" ;;
-        1) echo "MPI + CUDA (texture memory)"    ;;
-        2) echo "MPI + OpenMP (CPU)"             ;;
+        0) echo "MPI + CUDA (row-wise)" ;;
+        1) echo "MPI + CUDA (tiled)"    ;;
+        2) echo "MPI + CUDA (texture memory)" ;;
         *) echo "unknown"                        ;;
     esac
 }
@@ -86,9 +84,9 @@ case "$MODE" in
     *)
         echo "ERROR: invalid or missing MODE."
         echo "  Usage: MODE=<0|1|2> [NP=<n>] [TIMEOUT=<s>] $0"
-        echo "    0 = MPI + CUDA default/transpose"
-        echo "    1 = MPI + CUDA texture memory"
-        echo "    2 = MPI + OpenMP (pure CPU)"
+        echo "    0 = MPI + CUDA row-wise kernel"
+        echo "    1 = MPI + CUDA tiled kernel"
+        echo "    2 = MPI + CUDA texture memory"
         exit 1
         ;;
 esac

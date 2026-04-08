@@ -1,14 +1,3 @@
-/*
- * cuda_matmul.cu
- *
- * CUDA kernel for the local matrix-multivector product:
- *   partial_Y (mb x k) = local_A (mb x nb) * local_X (nb x k)
- *
- * Two kernels are provided and selected at runtime based on k:
- *   - matmul_rowwise : one thread per row of Y, best for small k (3, 6, 8)
- *   - matmul_tiled   : tiled 2D kernel with shared memory, best for k >= 20
- */
-
 #include <cuda_runtime.h>
 #include <stdio.h>
 
@@ -41,54 +30,11 @@ extern "C" void cuda_set_device(int rank)
     int num_gpus;
     cudaGetDeviceCount(&num_gpus);
     cudaSetDevice(rank % num_gpus);
+    int actual;
+    cudaGetDevice(&actual);
+    //printf("[Rank %d] Assigned to GPU %d\n", rank, actual);
 }
 
-/**
- * Wrapper that allocate device buffers, transfer data from HOST to DEVICE (H->D), run kernel,
- * transfer DEVICE->HOST (D->H), free device buffers.
- *
- * This function includes the transfer time + product time
- */
-extern "C" void cuda_local_matmul(const float *local_A,
-                                   const float *local_X,
-                                   float       *partial_Y,
-                                   int mb, int nb, int k)
-{
-    float *d_A = NULL, *d_X = NULL, *d_Y = NULL;
-
-    // Allocate device buffers
-    CUDA_CHECK(cudaMalloc(&d_A, mb * nb * sizeof(float)));
-    CUDA_CHECK(cudaMalloc(&d_X, nb *  k * sizeof(float)));
-    CUDA_CHECK(cudaMalloc(&d_Y, mb *  k * sizeof(float)));
-
-    // Transfer inputs H->D and zero the output buffer
-    CUDA_CHECK(cudaMemcpy(d_A, local_A, mb * nb * sizeof(float), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(d_X, local_X, nb *  k * sizeof(float), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemset(d_Y, 0, mb * k * sizeof(float)));
-
-    // Select kernel based on k
-    if (k <= TILE_K / 2) {
-        // Small k (3, 6, 8): one thread per row, 256 threads per block
-        int threads = 256;
-        int blocks  = (mb + threads - 1) / threads;
-        matmul_rowwise<<<blocks, threads>>>(d_A, d_X, d_Y, mb, nb, k);
-    } else {
-        // Larger k (20, 32): tiled 2D kernel, block = (TILE_K, TILE_M) = 512 threads
-        dim3 block(TILE_K, TILE_M);
-        dim3 grid((k  + TILE_K - 1) / TILE_K,
-                  (mb + TILE_M - 1) / TILE_M);
-        matmul_tiled<<<grid, block>>>(d_A, d_X, d_Y, mb, nb, k);
-    }
-    CUDA_CHECK(cudaGetLastError());
-    CUDA_CHECK(cudaDeviceSynchronize());
-
-    // Transfer result D->H
-    CUDA_CHECK(cudaMemcpy(partial_Y, d_Y, mb * k * sizeof(float), cudaMemcpyDeviceToHost));
-
-    cudaFree(d_A);
-    cudaFree(d_X);
-    cudaFree(d_Y);
-}
 
 typedef struct {
     float *d_A;
@@ -99,7 +45,7 @@ typedef struct {
      /* texture-mode fields (used only when mode == 1) */
     cudaTextureObject_t texX;
     cudaArray_t         cuArray;
-    int                 tex_active;   /* 1 if texture object is live */
+    int                 tex_active;  
 } CudaCtx;
 
 /**
@@ -140,9 +86,9 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
     cudaGetDevice(&ctx->device);
     ctx->tex_active = 0;
 
-    fprintf(stderr,
-            "[CUDA] Allocating on device %d: mb=%d nb=%d k=%d mode=%d\n",
-            ctx->device, mb, nb, k, mode);
+    // fprintf(stderr,
+    //         "[CUDA] Allocating on device %d: mb=%d nb=%d k=%d mode=%d\n",
+    //         ctx->device, mb, nb, k, mode);
 
     /* ── A and Y (same for both modes) ───────────────────────────────── */
     CUDA_CHECK(cudaMalloc(&ctx->d_A, mb * nb * sizeof(float)));
@@ -151,7 +97,7 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
                           mb * nb * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemset(ctx->d_Y, 0, mb * k * sizeof(float)));
 
-    if (mode == 1) {
+    if (mode == 2) {
         /* ── Texture mode: bind X to a 2D cudaArray ─────────────────── */
 
         /* Channel descriptor for single-precision float */
@@ -204,7 +150,6 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
                               nb * k * sizeof(float), 
                               cudaMemcpyHostToDevice));
 
-        fprintf(stderr, "[CUDA] Using X normal\n");
         ctx->cuArray = NULL;
         ctx->texX    = 0;
 
@@ -231,37 +176,33 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode)
 {
     CUDA_CHECK(cudaSetDevice(ctx->device));
 
-    if (mode == 1) {
-        /* ── Texture mode ───────────────────────────────────────────── */
-        fprintf(stderr,
-                "[CUDA] Executing matmul on device %d: mb=%d nb=%d k=%d kernel=texture\n",
-                ctx->device, mb, nb, k);
+    //     /* ── Texture mode ───────────────────────────────────────────── */
+    //     fprintf(stderr,
+    //             "[CUDA] Executing matmul on device %d: mb=%d nb=%d k=%d kernel=texture\n",
+    //             ctx->device, mb, nb, k);
 
+    //     dim3 block(TILE_K, TILE_M);
+    //     dim3 grid((k  + TILE_K - 1) / TILE_K,
+    //               (mb + TILE_M - 1) / TILE_M);
+    //     matmul_texture<<<grid, block>>>(ctx->d_A, ctx->texX, ctx->d_Y,
+    //                                     mb, nb, k);
+    //const char *kname = "rowwise";
+    // fprintf(stderr,
+    //         "[CUDA] Executing matmul on device %d: mb=%d nb=%d k=%d kernel=%s\n",
+    //         ctx->device, mb, nb, k, kname);
+    if (mode == 0) {
+        int threads    = 256;
+        int blocks_1d  = (mb + threads - 1) / threads;
+        matmul_rowwise<<<blocks_1d, threads>>>(
+            ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
+    }else if(mode == 1){
         dim3 block(TILE_K, TILE_M);
         dim3 grid((k  + TILE_K - 1) / TILE_K,
-                  (mb + TILE_M - 1) / TILE_M);
-        matmul_texture<<<grid, block>>>(ctx->d_A, ctx->texX, ctx->d_Y,
+                    (mb + TILE_M - 1) / TILE_M);
+        matmul_tiled<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y,
                                         mb, nb, k);
-
-    } else {
-        /* ── Default mode ───────────────────────────────────────────── */
-        const char *kname = (k <= TILE_K / 2) ? "rowwise" : "tiled";
-        fprintf(stderr,
-                "[CUDA] Executing matmul on device %d: mb=%d nb=%d k=%d kernel=%s\n",
-                ctx->device, mb, nb, k, kname);
-
-        if (k <= TILE_K / 2) {
-            int threads    = 256;
-            int blocks_1d  = (mb + threads - 1) / threads;
-            matmul_rowwise<<<blocks_1d, threads>>>(
-                ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
-        } else {
-            dim3 block(TILE_K, TILE_M);
-            dim3 grid((k  + TILE_K - 1) / TILE_K,
-                      (mb + TILE_M - 1) / TILE_M);
-            matmul_tiled<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y,
-                                          mb, nb, k);
-        }
+    }else if(mode == 2){
+        printf("Texture mode not implemented yet\n");
     }
 
     CUDA_CHECK(cudaGetLastError());

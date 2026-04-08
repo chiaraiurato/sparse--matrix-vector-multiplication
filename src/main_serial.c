@@ -10,21 +10,6 @@
 #include "../lib/main_serial.h"
 
 
-// void matmul_serial(const float *A, const float *X, float *Y, int M, int N, int k) {
-
-//     // Compute Y = A * X
-//     for (int i = 0; i < M; i++) {         // For each row of A
-//         for (int j = 0; j < k; j++) {     // For each column of X 
-//             float sum = 0.0;
-//             for (int l = 0; l < N; l++) {
-//                 // A[i][l] * X[l][j]
-//                 sum += A[i * N + l] * X[l * k + j];
-//             }
-//             Y[i * k + j] = sum; 
-//         }
-//     }
-// }
-
 int main(int argc, char **argv) {
     if (argc < 5) {
         log_prog_usage(argv[0]);

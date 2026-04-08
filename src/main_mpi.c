@@ -8,25 +8,7 @@
 #include "../lib/mpi_distribute.h"
 #include "../lib/validation.h"
 
-/*
- * main_mpi.c
- *
- * Entry point for the MPI+CUDA / MPI+OpenMP benchmark.
- * Responsibilities:
- *   - argument parsing
- *   - matrix allocation on rank 0
- *   - repeated calls to mpi_test_product (defined in mpi.c)
- *   - printing and logging results
- *
- * mode values:
- *   0 -> MPI + CUDA (default/transpose for small k)
- *   1 -> MPI + CUDA (texture memory)
- *   2 -> MPI + OpenMP (pure CPU, no CUDA)
- */
 
-/**
- * Prints usage information to stderr.
- */
 static void usage(const char *prog)
 {
     fprintf(stderr,
@@ -35,25 +17,17 @@ static void usage(const char *prog)
             "  M, N     : dimensions of matrix A (M rows, N columns)\n"
             "  k        : number of columns in the multivector X\n"
             "  log_path : path to the CSV log file\n"
-            "  mode     : 0 = CUDA default/transpose (default)\n"
-            "             1 = CUDA texture memory\n"
-            "             2 = OpenMP CPU\n"
-            "  validate : 1 = check result against serial reference (default 0)\n",
+            "  mode     : 0 = CUDA row-wise\n"
+            "             1 = CUDA tiled\n"
+            "             2 = CUDA texture(maybe)\n"
+            "  validate : 1 = check result against serial reference\n",
             prog);
 }
 
-/**
- * Build the effective log path based on mode:
- *   mode 0  -> <log_path>           (unchanged)
- *   mode 1  -> insert "_texture"    before the last '.'
- *   mode 2  -> insert "_openmp"     before the last '.'
- * Appends the suffix when there is no file extension.
- * Caller must free() the returned string.
- */
 static char *make_log_path(const char *base, int mode)
 {
-    const char *suffix = (mode == 1) ? "_texture"
-                       : (mode == 2) ? "_openmp"
+    const char *suffix = (mode == 1) ? "_tiled"
+                       : (mode == 2) ? "_texture"
                        :               NULL;
  
     if (suffix == NULL) {
@@ -140,7 +114,7 @@ int main(int argc, char **argv)
 
     if (mode < 0 || mode > 2) {
         if (my_rank == 0)
-            fprintf(stderr, "ERROR: invalid mode %d (valid: 0=CUDA default, 1=CUDA texture, 2=OpenMP)\n", mode);
+            fprintf(stderr, "ERROR: invalid mode %d\n", mode);
         MPI_Finalize();
         return EXIT_FAILURE;
     }
@@ -156,8 +130,8 @@ int main(int argc, char **argv)
         effective_log = make_log_path(log_path, mode);
 
         const char *mode_label = (mode == 0) ? "CUDA rowwise"
-                               : (mode == 1) ? "CUDA texture memory"
-                               :               "OpenMP CPU";
+                               : (mode == 1) ? "CUDA tiled"
+                               :               "CUDA texture";
 
         printf("[MPI] mode=%d (%s)  log -> %s  validate=%d\n",
                mode, mode_label, effective_log, do_validate);
@@ -182,12 +156,14 @@ int main(int argc, char **argv)
 
     /* Print and log results on rank 0 only */
     if (my_rank == 0) {
+
+        //print_assignment(A, X, Y, M, N, k);
         int grid_dims[2] = {0, 0};
         MPI_Dims_create(p, 2, grid_dims);
 
-        const char *mode_str = (mode == 0) ? "MPI+CUDA (transpose)"
-                             : (mode == 1) ? "MPI+CUDA (texture)"
-                             :               "MPI+OpenMP";
+        const char *mode_str = (mode == 0) ? "MPI+CUDA (row-wise)"
+                             : (mode == 1) ? "MPI+CUDA (tiled)"
+                             :               "MPI+CUDA (texture)";
 
         printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "
                "invocations=%d  avg_product=%.6f s  GFLOPS=%.4f\n",
