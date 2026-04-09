@@ -9,7 +9,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from pathlib import Path
 
-TEX_CSV = "test_mpi_openmp_p4_base.csv"
+TRP_CSV = "test_rowwise_p4.csv"
 TRP_CSV = "test_texture_p4_texture.csv"
 OMP_CSV = "test_transpose_p4.csv"   
 OUT_DIR = Path("figures")
