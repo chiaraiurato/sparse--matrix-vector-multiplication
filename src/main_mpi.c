@@ -12,15 +12,16 @@
 static void usage(const char *prog)
 {
     fprintf(stderr,
-            "Usage: mpirun -np <nprocs> %s <M> <N> <k> <log_path> [mode] [validate]\n"
-            "  nprocs   : number of MPI processes (P×Q chosen automatically)\n"
-            "  M, N     : dimensions of matrix A (M rows, N columns)\n"
-            "  k        : number of columns in the multivector X\n"
-            "  log_path : path to the CSV log file\n"
-            "  mode     : 0 = CUDA row-wise\n"
-            "             1 = CUDA tiled\n"
-            "             2 = CUDA texture(maybe)\n"
-            "  validate : 1 = check result against serial reference\n",
+            "Usage: mpirun -np <nprocs> %s <M> <N> <k> <log_path> [mode] [validate] [debug_mode]\n"
+            "  nprocs     : number of MPI processes\n"
+            "  M, N       : dimensions of matrix A (M rows, N columns)\n"
+            "  k          : number of columns in the multivector X\n"
+            "  log_path   : path to the CSV log file\n"
+            "  mode       : 0 = CUDA row-wise\n"
+            "               1 = CUDA tiled\n"
+            "               2 = CUDA texture(maybe)\n"
+            "  validate   : 1 = check result against serial reference\n"
+            "  debug_mode : 1 = print local matrices after scatter and product\n",
             prog);
 }
 
@@ -58,7 +59,7 @@ static char *make_log_path(const char *base, int mode)
  * Y is zeroed before each invocation on rank 0.
  */
 static Bench run_parallel_matmul(float *A, float *X, float *Y,
-                                  int M, int N, int k, int mode)
+                                  int M, int N, int k, int mode, int debug_mode)
 {
     Bench res, acc;
     memset(&res,  0, sizeof(res));
@@ -71,7 +72,7 @@ static Bench run_parallel_matmul(float *A, float *X, float *Y,
         if (my_rank == 0 && Y != NULL)
             memset(Y, 0, M * k * sizeof(float));
 
-        mpi_test_product(A, X, Y, M, N, k, &res, mode);
+        mpi_test_product(A, X, Y, M, N, k, &res, mode, debug_mode);
 
         acc.scatter_time  += res.scatter_time;
         acc.transfer_time += res.transfer_time;
@@ -111,6 +112,7 @@ int main(int argc, char **argv)
     const char *log_path = argv[4];
     int mode             = (argc >= 6) ? atoi(argv[5]) : 0;
     int do_validate      = (argc >= 7) ? atoi(argv[6]) : 0;
+    int debug_mode       = (argc >= 8) ? atoi(argv[7]) : 0;
 
     if (mode < 0 || mode > 2) {
         if (my_rank == 0)
@@ -152,12 +154,13 @@ int main(int argc, char **argv)
     }
 
     /* Run benchmark */
-    Bench res = run_parallel_matmul(A, X, Y, M, N, k, mode);
+    Bench res = run_parallel_matmul(A, X, Y, M, N, k, mode, debug_mode);
 
     /* Print and log results on rank 0 only */
     if (my_rank == 0) {
 
-        //print_assignment(A, X, Y, M, N, k);
+        if(debug_mode == 1)
+            print_assignment(A, X, Y, M, N, k);
         int grid_dims[2] = {0, 0};
         MPI_Dims_create(p, 2, grid_dims);
 

@@ -279,10 +279,8 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
  * mode    : 0 = CUDA row-wise, 1 = CUDA tiled, 2 = texture memory
  */
 void mpi_test_product(float *A, float *X, float *Y,
-                      int M, int N, int k, Bench *res, int mode)
+                      int M, int N, int k, Bench *res, int mode, int debug_mode)
 {
-    static int debug_print_done = 1;
-
     /* Set up communicators and Cartesian grid */
     MPI_Comm_dup(MPI_COMM_WORLD, &WORLD_COMM);
     MPI_Comm_rank(WORLD_COMM, &my_rank_world);
@@ -323,7 +321,7 @@ void mpi_test_product(float *A, float *X, float *Y,
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_scatter_end = MPI_Wtime();
 
-    if (!debug_print_done) {
+    if (debug_mode == 1) {
         if (my_rank_world == 0)
             printf("\n=== after scatter ===\n");
         debug_print_local_matrix(local_A, mb, nb, "local_A");
@@ -383,12 +381,10 @@ void mpi_test_product(float *A, float *X, float *Y,
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     t_transfer_d2h_end = MPI_Wtime();
     
-
-    if (!debug_print_done) {
+    if (debug_mode == 1) {
         if (my_rank_world == 0)
             printf("\n=== after product (mode=%d) ===\n", mode);
         debug_print_local_matrix(partial_Y, mb, k, "partial_Y");
-        debug_print_done = 1;
     }
 
     reduce_Y(partial_Y, Y, mb, k, M);
