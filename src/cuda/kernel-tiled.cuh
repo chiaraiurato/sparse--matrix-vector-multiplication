@@ -33,13 +33,18 @@ __global__ void matmul_tiled(const float * __restrict__ A,
         int a_col = t * TILE_N + threadIdx.x;   // column index in A
         int x_row = t * TILE_N + threadIdx.y;   // row index in X
 
-        // Load tile of A into shared memory (zero-pad out-of-bounds)
-        sA[threadIdx.y][threadIdx.x] =
-            (global_i < mb && a_col < nb) ? A[global_i * nb + a_col] : 0.0f;
+        if (threadIdx.x < TILE_N) {
+            int a_col = t * TILE_N + threadIdx.x;
+            if (global_i < mb && a_col < nb)
+                sA[threadIdx.y][threadIdx.x] = A[global_i * nb + a_col];
+            else
+                sA[threadIdx.y][threadIdx.x] = 0.0f;
+        }
 
-        // Load tile of X into shared memory (zero-pad out-of-bounds)
-        sX[threadIdx.y][threadIdx.x] =
-            (x_row < nb && global_j < k)  ? X[x_row  *  k + global_j] : 0.0f;
+        if (x_row < nb && global_j < k)
+            sX[threadIdx.y][threadIdx.x] = X[x_row * k + global_j];
+        else
+            sX[threadIdx.y][threadIdx.x] = 0.0f;
 
         __syncthreads();
 
