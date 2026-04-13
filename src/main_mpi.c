@@ -19,7 +19,7 @@ static void usage(const char *prog)
             "  log_path   : path to the CSV log file\n"
             "  mode       : 0 = CUDA row-wise\n"
             "               1 = CUDA tiled\n"
-            "               2 = CUDA texture(maybe)\n"
+            "               2 = CUDA transpose(maybe)\n"
             "  validate   : 1 = check result against serial reference\n"
             "  debug_mode : 1 = print local matrices after scatter and product\n",
             prog);
@@ -28,7 +28,7 @@ static void usage(const char *prog)
 static char *make_log_path(const char *base, int mode)
 {
     const char *suffix = (mode == 1) ? "_tiled"
-                       : (mode == 2) ? "_texture"
+                       : (mode == 2) ? "_transpose"
                        :               NULL;
  
     if (suffix == NULL) {
@@ -133,7 +133,7 @@ int main(int argc, char **argv)
 
         const char *mode_label = (mode == 0) ? "CUDA rowwise"
                                : (mode == 1) ? "CUDA tiled"
-                               :               "CUDA texture";
+                               :               "CUDA transpose";
 
         printf("[MPI] mode=%d (%s)  log -> %s  validate=%d\n",
                mode, mode_label, effective_log, do_validate);
@@ -166,7 +166,7 @@ int main(int argc, char **argv)
 
         const char *mode_str = (mode == 0) ? "MPI+CUDA (row-wise)"
                              : (mode == 1) ? "MPI+CUDA (tiled)"
-                             :               "MPI+CUDA (texture)";
+                             :               "MPI+CUDA (transposed)";
 
         printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "
                "invocations=%d  avg_product=%.6f s  GFLOPS=%.4f\n",

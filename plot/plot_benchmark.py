@@ -9,9 +9,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from pathlib import Path
 
-TRP_CSV = "test_rowwise_p4.csv"
-TRP_CSV = "test_texture_p4_texture.csv"
-OMP_CSV = "test_transpose_p4.csv"   
+TEX_CSV = "test_rowwise_p4.csv"
+TRP_CSV = "test_tiled_p4_tiled.csv"
+OMP_CSV = "test_tiled_p4_transpose.csv"   
 OUT_DIR = Path("figures")
 OUT_DIR.mkdir(exist_ok=True)
 
@@ -71,9 +71,9 @@ for ax, k in zip(axes.flat, [3, 6, 8, 20, 32]):
 
     idx = np.arange(len(common))
     w = 0.26
-    ax.bar(idx - w, t.values, width=w, label="texture",    color=BLUE)
-    ax.bar(idx,     r.values, width=w, label="transpose",  color=YELLOW)
-    ax.bar(idx + w, o.values, width=w, label="MPI+OpenMP", color=PURPLE)
+    ax.bar(idx - w, t.values, width=w, label="ROWWISE",    color=BLUE)
+    ax.bar(idx,     r.values, width=w, label="TILED",  color=YELLOW)
+    ax.bar(idx + w, o.values, width=w, label="TRANSPOSE", color=PURPLE)
     ax.set_title(f"k = {k}", fontsize=11, fontweight="bold")
     ax.set_xticks(idx)
     ax.set_xticklabels(common, rotation=40, ha="right", fontsize=8)
@@ -97,9 +97,9 @@ for ax, (M, N) in zip(axes2, SELECTED_SIZES):
     rf = trp[(trp["M"] == m_val) & (trp["N"] == n_val)].sort_values("k")
     of = omp[(omp["M"] == m_val) & (omp["N"] == n_val)].sort_values("k")
     
-    ax.plot(tf["k"], tf["gflops_product"], "o-",  color=BLUE,   label="texture",    linewidth=2)
-    ax.plot(rf["k"], rf["gflops_product"], "s--", color=YELLOW, label="transpose",  linewidth=2)
-    ax.plot(of["k"], of["gflops_product"], "^:",  color=PURPLE, label="MPI+OpenMP", linewidth=2)
+    ax.plot(tf["k"], tf["gflops_product"], "o-",  color=BLUE,   label="ROWWISE",    linewidth=2)
+    ax.plot(rf["k"], rf["gflops_product"], "s--", color=YELLOW, label="TILED",  linewidth=2)
+    ax.plot(of["k"], of["gflops_product"], "^:",  color=PURPLE, label="TRANSPOSE", linewidth=2)
     ax.set_title(f"M={M}, N={N}", fontsize=10, fontweight="bold")
     ax.set_xlabel("k")
     ax.set_ylabel("GFLOP/s")
@@ -113,7 +113,7 @@ fig2.savefig(OUT_DIR / "fig2_scaling_k_product.png", bbox_inches="tight")
 fig3, axes3 = plt.subplots(1, 3, figsize=(16, 5))
 fig3.suptitle("Time breakdown — M=4000, N=4000", fontsize=13, fontweight="bold")
 
-datasets = [(axes3[0], tex, "Texture"), (axes3[1], trp, "Transpose"), (axes3[2], omp, "MPI+OpenMP")]
+datasets = [(axes3[0], tex, "ROWWISE"), (axes3[1], trp, "TILED"), (axes3[2], omp, "TRANSPOSE")]
 for ax, df, title in datasets:
     sub = df[(df["M"] == 4000) & (df["N"] == 4000)].sort_values("k")
     if sub.empty: continue

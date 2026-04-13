@@ -5,7 +5,7 @@
 #   - M/N ratios: M=N, M=3*N, N=2*M  
 # MODE=0 -> row-wise kernel 
 # MODE=1 -> tiled kernel
-# MODE=2 -> texture memory kernel
+# MODE=2 -> transpode-tiled kernel 
 # 
 
 set -e
@@ -19,9 +19,9 @@ run_mode(){
     local m="$1"
     case "$m" in 
         "0") log="plot/test_rowwise_p${NP}.csv" ;;
-        "1") log="plot/test_tiled_p${NP}.csv" ;;
-        "2") log="plot/test_texture_p${NP}.csv" ;;
-        *) echo "Invalid mode $m. Use 0 for row-wise, 1 for tiled, or 2 for texture memory." ; exit 1 ;;
+        "1") log="plot/test_p${NP}.csv" ;;
+        "2") log="plot/test_tiled_p${NP}.csv" ;;
+        *) echo "Invalid mode $m. Use 0 for row-wise, 1 for tiled, or 2 for transpose vector." ; exit 1 ;;
     esac
     echo "" 
     echo "----------------------------------------"
@@ -71,7 +71,7 @@ mode_label() {
     case "$1" in
         0) echo "MPI + CUDA (row-wise)" ;;
         1) echo "MPI + CUDA (tiled)"    ;;
-        2) echo "MPI + CUDA (texture memory)" ;;
+        2) echo "MPI + CUDA (transpose vector)" ;;
         *) echo "unknown"                        ;;
     esac
 }
@@ -86,7 +86,7 @@ case "$MODE" in
         echo "  Usage: MODE=<0|1|2> [NP=<n>] [TIMEOUT=<s>] $0"
         echo "    0 = MPI + CUDA row-wise kernel"
         echo "    1 = MPI + CUDA tiled kernel"
-        echo "    2 = MPI + CUDA texture memory"
+        echo "    2 = MPI + CUDA transpose vector kernel"
         exit 1
         ;;
 esac

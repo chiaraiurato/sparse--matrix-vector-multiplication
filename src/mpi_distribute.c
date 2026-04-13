@@ -124,16 +124,6 @@ static void scatter_matrix(const float *global, int rows, int cols,
     }
 }
 
-static float *transpose_matrix(const float *X, int rows, int cols)
-{
-    float *XT = (float *)malloc(rows * cols * sizeof(float));
-
-    for (int i = 0; i < rows; i++)
-        for (int j = 0; j < cols; j++)
-            XT[j * rows + i] = X[i * cols + j];
-
-    return XT;
-}
 
 /**
  * Distributes X (N×k) across the process grid columns.

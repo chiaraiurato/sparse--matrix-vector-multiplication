@@ -12,6 +12,7 @@
 #include "cuda/kernel-rowwise.cuh"
 #include "cuda/kernel-tiled.cuh"
 #include "cuda/kernel-texture.cuh"
+#include "cuda/kernel-tiled-transpose.cuh"
 
 
 #define CUDA_CHECK(call)                                                    \
@@ -55,26 +56,26 @@ typedef struct {
 
 /* -----------------------------------------------------------
  * Transpose X (nb x k) -> X_T (k x nb)
- * Input  layout : X[l * k + j]
- * Output layout : X_T[j * nb + l]
+ * Input  : X  (nb × k)  row-major
+ * Output : XT (k × nb)  row-major
+ *
+ * X[l][j]  ->  XT[j][l]
  * ----------------------------------------------------------- */
-static float* transpose_X(const float *X, int nb, int k)
+
+static void transpose_multivector(const float *X,
+                                  float *XT,
+                                  int nb,
+                                  int k)
 {
-    float *X_T = (float*) malloc(nb * k * sizeof(float));
-
-    if (!X_T) {
-        fprintf(stderr, "Error allocating X_T\n");
-        exit(EXIT_FAILURE);
-    }
-
     for (int l = 0; l < nb; l++) {
         for (int j = 0; j < k; j++) {
-            X_T[j * nb + l] = X[l * k + j];
+            XT[j * nb + l] = X[l * k + j];
         }
     }
-
-    return X_T;
 }
+
+
+
 
 
 extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
@@ -98,51 +99,28 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
     CUDA_CHECK(cudaMemset(ctx->d_Y, 0, mb * k * sizeof(float)));
 
     if (mode == 2) {
-        /* ── Texture mode: bind X to a 2D cudaArray ─────────────────── */
+        /* ---- transpose X before sending to GPU ---- */
+        float *X_T = (float*) malloc(nb * k * sizeof(float));
 
-        /* Channel descriptor for single-precision float */
-        cudaChannelFormatDesc channelDesc =
-            cudaCreateChannelDesc(32, 0, 0, 0, cudaChannelFormatKindFloat);
+        if (!X_T) {
+            fprintf(stderr, "Error allocating X_T\n");
+            exit(EXIT_FAILURE);
+        }
 
-        /* Allocate a CUDA array with dimensions (k columns, nb rows) */
-        CUDA_CHECK(cudaMallocArray(&ctx->cuArray, &channelDesc, k, nb));
+        transpose_multivector(local_X, X_T, nb, k);
 
-        /* Copy host X (row-major, nb*k floats) into the CUDA array.
-         * cudaMemcpy2DToArray params:
-         *   dst array, wOffset, hOffset,
-         *   src ptr, src pitch (bytes per row),
-         *   width (bytes per row to copy), height (rows),
-         *   kind
-         */
-        CUDA_CHECK(cudaMemcpy2DToArray(
-            ctx->cuArray, 0, 0,
-            local_X,
-            k * sizeof(float),   /* src pitch  */
-            k * sizeof(float),   /* width      */
-            nb,                  /* height     */
-            cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMalloc(&ctx->d_X, nb * k * sizeof(float)));
 
-        /* Build texture object */
-        struct cudaResourceDesc resDesc;
-        memset(&resDesc, 0, sizeof(resDesc));
-        resDesc.resType         = cudaResourceTypeArray;
-        resDesc.res.array.array = ctx->cuArray;
+        CUDA_CHECK(cudaMemcpy(ctx->d_X,
+                          X_T,
+                          nb * k * sizeof(float),
+                          cudaMemcpyHostToDevice));
 
-        struct cudaTextureDesc texDesc;
-        memset(&texDesc, 0, sizeof(texDesc));
-        texDesc.addressMode[0]   = cudaAddressModeClamp;
-        texDesc.addressMode[1]   = cudaAddressModeClamp;
-        texDesc.filterMode       = cudaFilterModePoint;
-        texDesc.readMode         = cudaReadModeElementType;
-        texDesc.normalizedCoords = 0;   /* use integer coordinates */
+        free(X_T);
 
-        CUDA_CHECK(cudaCreateTextureObject(&ctx->texX, &resDesc, &texDesc, NULL));
-        ctx->tex_active = 1;
-
-        /* d_X is not used in texture mode, but set to NULL for safety */
-        ctx->d_X = NULL;
-
-    } else {
+        ctx->cuArray = NULL;
+        ctx->texX    = 0;
+    }else {
         /* ── Default mode: X normal ──────────────────── */
         CUDA_CHECK(cudaMalloc(&ctx->d_X, nb * k * sizeof(float)));
         CUDA_CHECK(cudaMemcpy(ctx->d_X, 
@@ -152,19 +130,6 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
 
         ctx->cuArray = NULL;
         ctx->texX    = 0;
-
-        // CUDA_CHECK(cudaMalloc(&ctx->d_X, nb * k * sizeof(float)));
-        // float *X_T = transpose_X(local_X, nb, k);
-
-        // CUDA_CHECK(cudaMemcpy(ctx->d_X,
-        //                       X_T,
-        //                       nb * k * sizeof(float),
-        //                       cudaMemcpyHostToDevice));
-        // free(X_T);
-
-        // fprintf(stderr, "[CUDA] Using TRANSPOSED X (copied to device)\n");
-        // ctx->cuArray  = NULL;
-        // ctx->texX     = 0;
 
     }
 }
@@ -176,20 +141,6 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode)
 {
     CUDA_CHECK(cudaSetDevice(ctx->device));
 
-    //     /* ── Texture mode ───────────────────────────────────────────── */
-    //     fprintf(stderr,
-    //             "[CUDA] Executing matmul on device %d: mb=%d nb=%d k=%d kernel=texture\n",
-    //             ctx->device, mb, nb, k);
-
-    //     dim3 block(TILE_K, TILE_M);
-    //     dim3 grid((k  + TILE_K - 1) / TILE_K,
-    //               (mb + TILE_M - 1) / TILE_M);
-    //     matmul_texture<<<grid, block>>>(ctx->d_A, ctx->texX, ctx->d_Y,
-    //                                     mb, nb, k);
-    //const char *kname = "rowwise";
-    // fprintf(stderr,
-    //         "[CUDA] Executing matmul on device %d: mb=%d nb=%d k=%d kernel=%s\n",
-    //         ctx->device, mb, nb, k, kname);
     if (mode == 0) {
         int threads    = 256;
         int blocks_1d  = (mb + threads - 1) / threads;
@@ -202,7 +153,16 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode)
         matmul_tiled<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y,
                                         mb, nb, k);
     }else if(mode == 2){
-        printf("Texture mode not implemented yet\n");
+        dim3 block(TILE_K, TILE_M);
+        dim3 grid((k  + TILE_K - 1) / TILE_K,
+              (mb + TILE_M - 1) / TILE_M);
+
+        matmul_tiled_transpose<<<grid, block>>>(
+                    ctx->d_A,
+                    ctx->d_X,
+                    ctx->d_Y,
+                    mb, nb, k
+                    );
     }
 
     CUDA_CHECK(cudaGetLastError());
