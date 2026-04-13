@@ -17,9 +17,12 @@ static void usage(const char *prog)
             "  M, N       : dimensions of matrix A (M rows, N columns)\n"
             "  k          : number of columns in the multivector X\n"
             "  log_path   : path to the CSV log file\n"
-            "  mode       : 0 = CUDA row-wise\n"
-            "               1 = CUDA tiled\n"
-            "               2 = CUDA transpose(maybe)\n"
+            "  mode       : 0 = CUDA naive\n"
+            "               1 = CUDA optimized naive\n"
+            "               2 = CUDA row-wise\n"
+            "               3 = CUDA tiled\n"
+            "               4 = CUDA transpose tiled\n"
+            "               5 = Texture memory in X\n"
             "  validate   : 1 = check result against serial reference\n"
             "  debug_mode : 1 = print local matrices after scatter and product\n",
             prog);
@@ -114,7 +117,7 @@ int main(int argc, char **argv)
     int do_validate      = (argc >= 7) ? atoi(argv[6]) : 0;
     int debug_mode       = (argc >= 8) ? atoi(argv[7]) : 0;
 
-    if (mode < 0 || mode > 2) {
+    if (mode < 0 || mode > 5) {
         if (my_rank == 0)
             fprintf(stderr, "ERROR: invalid mode %d\n", mode);
         MPI_Finalize();
@@ -131,9 +134,12 @@ int main(int argc, char **argv)
 
         effective_log = make_log_path(log_path, mode);
 
-        const char *mode_label = (mode == 0) ? "CUDA rowwise"
-                               : (mode == 1) ? "CUDA tiled"
-                               :               "CUDA transpose";
+        const char *mode_label = (mode == 0) ? "CUDA naive"
+                               : (mode == 1) ? "CUDA optimized naive"
+                               : (mode == 2) ? "CUDA row-wise"
+                               : (mode == 3) ? "CUDA tiled"
+                               : (mode == 4) ? "CUDA transpose tiled"
+                               :               "CUDA texture memory";
 
         printf("[MPI] mode=%d (%s)  log -> %s  validate=%d\n",
                mode, mode_label, effective_log, do_validate);
@@ -148,6 +154,7 @@ int main(int argc, char **argv)
     /* Allocate matrices on rank 0 only */
     float *A = NULL, *X = NULL, *Y = NULL;
     if (my_rank == 0) {
+        srand(123456789);
         A = generate_matrix(M, N);
         X = generate_matrix(N, k);
         Y = generate_matrix_zero(M, k);
@@ -164,9 +171,12 @@ int main(int argc, char **argv)
         int grid_dims[2] = {0, 0};
         MPI_Dims_create(p, 2, grid_dims);
 
-        const char *mode_str = (mode == 0) ? "MPI+CUDA (row-wise)"
-                             : (mode == 1) ? "MPI+CUDA (tiled)"
-                             :               "MPI+CUDA (transposed)";
+        const char *mode_str = (mode == 0) ? "MPI+CUDA (naive)"
+                             : (mode == 1) ? "MPI+CUDA (optimized naive)"
+                             : (mode == 2) ? "MPI+CUDA (row-wise)"
+                             : (mode == 3) ? "MPI+CUDA (tiled)"
+                             : (mode == 4) ? "MPI+CUDA (transpose tiled)"
+                             :               "MPI+CUDA (texture memory)";
 
         printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "
                "invocations=%d  avg_product=%.6f s  GFLOPS=%.4f\n",

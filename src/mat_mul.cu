@@ -9,11 +9,12 @@
 #define TILE_N 16
 #define TILE_K 32
 
-#include "cuda/kernel-rowwise.cuh"
-#include "cuda/kernel-tiled.cuh"
-#include "cuda/kernel-texture.cuh"
-#include "cuda/kernel-tiled-transpose.cuh"
-
+#include "cuda/kernel-00.cuh"
+#include "cuda/kernel-01.cuh"
+#include "cuda/kernel-02.cuh"
+#include "cuda/kernel-03.cuh"
+#include "cuda/kernel-04.cuh"
+#include "cuda/kernel-05.cuh"
 
 #define CUDA_CHECK(call)                                                    \
     do {                                                                    \
@@ -75,9 +76,6 @@ static void transpose_multivector(const float *X,
 }
 
 
-
-
-
 extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
                                          const float *local_A,
                                          const float *local_X,
@@ -91,33 +89,28 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
     //         "[CUDA] Allocating on device %d: mb=%d nb=%d k=%d mode=%d\n",
     //         ctx->device, mb, nb, k, mode);
 
-    /* ── A and Y (same for both modes) ───────────────────────────────── */
     CUDA_CHECK(cudaMalloc(&ctx->d_A, mb * nb * sizeof(float)));
     CUDA_CHECK(cudaMalloc(&ctx->d_Y, mb *  k * sizeof(float)));
     CUDA_CHECK(cudaMemcpy(ctx->d_A, local_A,
                           mb * nb * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemset(ctx->d_Y, 0, mb * k * sizeof(float)));
 
-    if (mode == 2) {
-        /* ---- transpose X before sending to GPU ---- */
+    if (mode == 4) {
+        /* ── Transpose mode: X_T ──────────────────── */
         float *X_T = (float*) malloc(nb * k * sizeof(float));
-
         if (!X_T) {
             fprintf(stderr, "Error allocating X_T\n");
             exit(EXIT_FAILURE);
         }
 
         transpose_multivector(local_X, X_T, nb, k);
-
         CUDA_CHECK(cudaMalloc(&ctx->d_X, nb * k * sizeof(float)));
-
         CUDA_CHECK(cudaMemcpy(ctx->d_X,
                           X_T,
                           nb * k * sizeof(float),
                           cudaMemcpyHostToDevice));
 
         free(X_T);
-
         ctx->cuArray = NULL;
         ctx->texX    = 0;
     }else {
@@ -140,19 +133,29 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx     *ctx,
 extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode)
 {
     CUDA_CHECK(cudaSetDevice(ctx->device));
+    
+    if(mode == 0){
+        dim3 block(32, 32);
+        dim3 grid((mb + block.x - 1) / block.x, (k + block.y - 1) / block.y);
+        matmul_naive_optimized<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k); 
 
-    if (mode == 0) {
+    }else if(mode == 1){
+        dim3 block(32, 32);
+        dim3 grid((k + block.x - 1) / block.x, (mb + block.y - 1) / block.y);
+        matmul_naive_optimized<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k); 
+    }
+    else if (mode == 2) {
         int threads    = 256;
         int blocks_1d  = (mb + threads - 1) / threads;
         matmul_rowwise<<<blocks_1d, threads>>>(
             ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
-    }else if(mode == 1){
+    }else if(mode == 3){
         dim3 block(TILE_K, TILE_M);
         dim3 grid((k  + TILE_K - 1) / TILE_K,
                     (mb + TILE_M - 1) / TILE_M);
         matmul_tiled<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y,
                                         mb, nb, k);
-    }else if(mode == 2){
+    }else if(mode == 4){
         dim3 block(TILE_K, TILE_M);
         dim3 grid((k  + TILE_K - 1) / TILE_K,
               (mb + TILE_M - 1) / TILE_M);

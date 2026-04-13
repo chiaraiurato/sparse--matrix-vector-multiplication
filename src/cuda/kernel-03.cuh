@@ -34,7 +34,6 @@ __global__ void matmul_tiled(const float * __restrict__ A,
         int x_row = t * TILE_N + threadIdx.y;   // row index in X
 
         if (threadIdx.x < TILE_N) {
-            int a_col = t * TILE_N + threadIdx.x;
             if (global_i < mb && a_col < nb)
                 sA[threadIdx.y][threadIdx.x] = A[global_i * nb + a_col];
             else

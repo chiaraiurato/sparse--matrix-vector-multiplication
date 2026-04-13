@@ -13,7 +13,6 @@
  * The caller is responsible for freeing the returned pointer.
  */
 float *generate_matrix(int N, int M) {
-    srand(123456789);
     float *matrix = (float *)malloc(N * M * sizeof(float));
     if (!matrix) {
         fprintf(stderr, "generate_matrix: allocation failed\n");

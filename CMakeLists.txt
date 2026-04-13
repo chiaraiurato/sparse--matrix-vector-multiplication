@@ -21,14 +21,6 @@ add_library(matrix_mod     src/matrix.c)
 add_library(validation_mod src/validation.c)
 add_library(serial_mod src/main_serial.c)
 
-# ------------------------------------------------------------
-# OpenMP CPU kernel
-# ------------------------------------------------------------
-add_library(omp_mod src/mat_mul_omp.c)
-target_compile_options(omp_mod PRIVATE ${OpenMP_C_FLAGS})
-target_link_libraries(omp_mod PUBLIC OpenMP::OpenMP_C)
-
-
 # CUDA kernels
 add_library(cuda_mod STATIC src/mat_mul.cu)
 set_target_properties(cuda_mod PROPERTIES
@@ -48,11 +40,7 @@ target_link_libraries(mpi_mod
     PUBLIC
         MPI::MPI_C
         cuda_mod
-        omp_mod
 )
-# Propagate -fopenmp to anything that links mpi_mod
-target_compile_options(mpi_mod PUBLIC ${OpenMP_C_FLAGS})
- 
 
 
 # Serial execution
@@ -83,7 +71,6 @@ target_link_libraries(main_mpi
         validation_mod
         mpi_mod
         cuda_mod
-        omp_mod
         MPI::MPI_C
         OpenMP::OpenMP_C
         cudart

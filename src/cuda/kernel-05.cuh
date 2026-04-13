@@ -1,7 +1,7 @@
 #include <cuda_runtime.h>
 #include <stdio.h>
 
-/* *** KERNEL 3 TEXTURE MEMORY mode == 1 *** 
+/* *** KERNEL 3 TEXTURE *** 
 * X is bound as a cudaTextureObject_t (2D, float).
  * tex2D(tex, x, y) fetches element at column x, row y of the texture.
  * X is stored as (nb x k) row-major, so tex2D(tex, j, l) = X[l*k + j].
