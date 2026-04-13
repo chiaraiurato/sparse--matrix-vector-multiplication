@@ -22,7 +22,7 @@ static void usage(const char *prog)
             "               2 = CUDA row-wise\n"
             "               3 = CUDA tiled\n"
             "               4 = CUDA transpose tiled\n"
-            "               5 = Texture memory in X\n"
+            "               5 = CUDA texture memory in X\n"
             "  validate   : 1 = check result against serial reference\n"
             "  debug_mode : 1 = print local matrices after scatter and product\n",
             prog);
@@ -30,8 +30,11 @@ static void usage(const char *prog)
 
 static char *make_log_path(const char *base, int mode)
 {
-    const char *suffix = (mode == 1) ? "_tiled"
-                       : (mode == 2) ? "_transpose"
+    const char *suffix = (mode == 1) ? ""
+                       : (mode == 2) ? ""
+                       : (mode == 3) ? ""
+                       : (mode == 4) ? ""
+                       : (mode == 5) ?  ""
                        :               NULL;
  
     if (suffix == NULL) {

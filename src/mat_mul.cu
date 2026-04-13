@@ -137,7 +137,7 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode)
     if(mode == 0){
         dim3 block(32, 32);
         dim3 grid((mb + block.x - 1) / block.x, (k + block.y - 1) / block.y);
-        matmul_naive_optimized<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k); 
+        matmul_naive<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k); 
 
     }else if(mode == 1){
         dim3 block(32, 32);

@@ -40,7 +40,7 @@ run_mode(){
 rm -f "$log"
 
 # Base sizes
-BASE_SIZES="512 1024 2048 5096"
+BASE_SIZES="512 1024 2048 4096 8192"
 K_VALUES="3 6 8 20 32"
 
 echo "Running Dense Matrix-Multivector Multiplication benchmarks with $NP process -> $log"

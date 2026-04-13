@@ -10,8 +10,8 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 
 TEX_CSV = "test_rowwise_p4.csv"
-TRP_CSV = "test_tiled_p4_tiled.csv"
-OMP_CSV = "test_tiled_p4_transpose.csv"   
+TRP_CSV = "test_naive_optimized_p4.csv"
+OMP_CSV = "test_naive_p4.csv"   
 OUT_DIR = Path("figures")
 OUT_DIR.mkdir(exist_ok=True)
 
@@ -50,10 +50,10 @@ tex = load(TEX_CSV)
 trp = load(TRP_CSV)
 omp = load(OMP_CSV)
 
-SIZE_ORDER = ["500×500","1500×500","500×1000",
-              "1000×1000","3000×1000","1000×2000",
-              "2000×2000","6000×2000","2000×4000",
-              "4000×4000","12000×4000","4000×8000"]
+SIZE_ORDER = ["512×512","1536x512","512×1024",
+              "1024×1024","3072×1024","1024×2048",
+              "2048×2048","6144×2048","2048×4096",
+              "4096×4096","12288×4096","4096×8192"]
 
 # FIGURE 1
 fig1, axes = plt.subplots(2, 3, figsize=(16, 9), sharey=False)
@@ -72,8 +72,8 @@ for ax, k in zip(axes.flat, [3, 6, 8, 20, 32]):
     idx = np.arange(len(common))
     w = 0.26
     ax.bar(idx - w, t.values, width=w, label="ROWWISE",    color=BLUE)
-    ax.bar(idx,     r.values, width=w, label="TILED",  color=YELLOW)
-    ax.bar(idx + w, o.values, width=w, label="TRANSPOSE", color=PURPLE)
+    ax.bar(idx,     r.values, width=w, label="NAIVE OPT",  color=YELLOW)
+    ax.bar(idx + w, o.values, width=w, label="NAIVE", color=PURPLE)
     ax.set_title(f"k = {k}", fontsize=11, fontweight="bold")
     ax.set_xticks(idx)
     ax.set_xticklabels(common, rotation=40, ha="right", fontsize=8)
@@ -85,8 +85,8 @@ fig1.tight_layout()
 fig1.savefig(OUT_DIR / "fig1_gflops_product_only.png", bbox_inches="tight")
 
 # FIGURE 2
-SELECTED_SIZES = [("4000","4000"), ("12000","4000"), ("4000","8000"),
-                  ("2000","2000"), ("1000","1000")]
+SELECTED_SIZES = [("4096","4096"), ("12288","4096"), ("4096","8192"),
+                  ("2048","2048"), ("1024","1024")]
 
 fig2, axes2 = plt.subplots(1, len(SELECTED_SIZES), figsize=(18, 4), sharey=False)
 fig2.suptitle("Scalability vs k ", fontsize=13, fontweight="bold")
@@ -98,8 +98,8 @@ for ax, (M, N) in zip(axes2, SELECTED_SIZES):
     of = omp[(omp["M"] == m_val) & (omp["N"] == n_val)].sort_values("k")
     
     ax.plot(tf["k"], tf["gflops_product"], "o-",  color=BLUE,   label="ROWWISE",    linewidth=2)
-    ax.plot(rf["k"], rf["gflops_product"], "s--", color=YELLOW, label="TILED",  linewidth=2)
-    ax.plot(of["k"], of["gflops_product"], "^:",  color=PURPLE, label="TRANSPOSE", linewidth=2)
+    ax.plot(rf["k"], rf["gflops_product"], "s--", color=YELLOW, label="NAIVE OPT",  linewidth=2)
+    ax.plot(of["k"], of["gflops_product"], "^:",  color=PURPLE, label="NAIVE", linewidth=2)
     ax.set_title(f"M={M}, N={N}", fontsize=10, fontweight="bold")
     ax.set_xlabel("k")
     ax.set_ylabel("GFLOP/s")
@@ -111,11 +111,11 @@ fig2.savefig(OUT_DIR / "fig2_scaling_k_product.png", bbox_inches="tight")
 
 # FIGURE 3
 fig3, axes3 = plt.subplots(1, 3, figsize=(16, 5))
-fig3.suptitle("Time breakdown — M=4000, N=4000", fontsize=13, fontweight="bold")
+fig3.suptitle("Time breakdown — M=4096, N=4096", fontsize=13, fontweight="bold")
 
-datasets = [(axes3[0], tex, "ROWWISE"), (axes3[1], trp, "TILED"), (axes3[2], omp, "TRANSPOSE")]
+datasets = [(axes3[0], tex, "TRANSPOSE"), (axes3[1], trp, "TILED"), (axes3[2], omp, "NAIVE")]
 for ax, df, title in datasets:
-    sub = df[(df["M"] == 4000) & (df["N"] == 4000)].sort_values("k")
+    sub = df[(df["M"] == 4096) & (df["N"] == 4096)].sort_values("k")
     if sub.empty: continue
     
     ks = sub["k"].astype(str).values
