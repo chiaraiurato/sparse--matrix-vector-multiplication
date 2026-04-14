@@ -43,13 +43,11 @@ int main(int argc, char **argv) {
     // Serial implementation
     Bench res;
     double start_t = now();
-    for (int i = 0; i < NUM_INVOCATIONS; i++) {
-        matmul_serial(A, X, Y, M, N, k);
-    }
+    matmul_serial(A, X, Y, M, N, k);
     double end_t = now();
 
     // Compute average duration per invocation
-    res.duration = (end_t - start_t) / NUM_INVOCATIONS;
+    res.duration = (end_t - start_t);
     // Compute GFLOPS
     res.gflops = compute_gflops_dense(res.duration, M, N, k);
 

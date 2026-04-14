@@ -10,26 +10,31 @@
 # MODE=4 -> transpose tiled
 # MODE=5 -> texture memory
 
-
-
 set -e
 
 mkdir -p logs
 BIN="./build/main_mpi"
+BIN_SERIAL="./build/main_serial"
 NP=${NP:-4}
 TIMEOUT=${TIMEOUT:-60}
 
 run_mode(){
     local m="$1"
-    case "$m" in 
-        "0") log="plot/test_naive_p${NP}.csv" ;;
-        "1") log="plot/test_optimized_naive_p${NP}.csv" ;;
-        "2") log="plot/test_rowwise_p${NP}.csv" ;;
-        "3") log="plot/test_tiled_p${NP}.csv" ;;
-        "4") log="plot/test_transpose_p${NP}.csv" ;;
-        "5") log="plot/test_texture_p${NP}.csv" ;;
-        *) echo "Invalid mode $m. Use 0 for naive, 1 for optimized naive, 2 for row-wise, 3 for tiled, 4 for transpose tiled, or 5 for texture memory." ; exit 1 ;;
-    esac
+    if [ "$m" = "serial" ]; then
+        log="plot/test_serial.csv"
+        current_bin=$BIN_SERIAL
+    else
+        case "$m" in 
+            "0") log="plot/test_naive_p${NP}.csv" ;;
+            "1") log="plot/test_optimized_naive_p${NP}.csv" ;;
+            "2") log="plot/test_rowwise_p${NP}.csv" ;;
+            "3") log="plot/test_tiled_p${NP}.csv" ;;
+            "4") log="plot/test_transpose_p${NP}.csv" ;;
+            "5") log="plot/test_texture_p${NP}.csv" ;;
+            *) echo "Invalid mode $m."; exit 1 ;;
+        esac
+        current_bin=$BIN_MPI
+    fi
     echo "" 
     echo "----------------------------------------"
     echo "Mode $m | NP=$NP | log -> $log"
@@ -50,22 +55,15 @@ for BASE in $BASE_SIZES; do
 
         # Case 1: M = N (square)
         M=$BASE; N=$BASE
-        echo "  [square]  M=$M N=$N k=$K mode=$m"
-        #$BIN $M $N $K "$LOG"
-        timeout $TIMEOUT mpirun -np $NP $BIN $M $N $K "$log" $m || echo "  TIMEOUT/ERROR: M=$M N=$N k=$K mode=$m"
+        execute_cmd $M $N $K $log $m
 
         # Case 2: M = 3*N  (tall matrix)
         N=$BASE; M=$((3 * BASE))
-        echo "  [M=3*N]   M=$M N=$N k=$K mode=$m"
-        #$BIN $M $N $K "$LOG"
-        timeout $TIMEOUT mpirun -np $NP $BIN $M $N $K "$log" $m || echo "  TIMEOUT/ERROR: M=$M N=$N k=$K mode=$m"
-
+        execute_cmd $M $N $K $log $m
 
         # Case 3: N = 2*M  (wide matrix)
         M=$BASE; N=$((2 * BASE))
-        echo "  [N=2*M]   M=$M N=$N k=$K mode=$m"
-        #$BIN $M $N $K "$LOG"
-        timeout $TIMEOUT mpirun -np $NP $BIN $M $N $K "$log" $m || echo "  TIMEOUT/ERROR: M=$M N=$N k=$K mode=$m"
+        execute_cmd $M $N $K $log $m
 
 
     done
@@ -74,8 +72,21 @@ done
 echo "Done. Results written to $log"
 }
 
+execute_cmd() {
+    local M=$1; local N=$2; local K=$3; local log=$4; local m=$5
+    
+    echo "  Executing: M=$M N=$N k=$K"
+    
+    if [ "$m" = "serial" ]; then
+        timeout $TIMEOUT $BIN_SERIAL $M $N $K "$log" || echo "  TIMEOUT/ERROR: Serial M=$M N=$N"
+    else
+        timeout $TIMEOUT mpirun -np $NP $BIN_MPI $M $N $K "$log" $m || echo "  TIMEOUT/ERROR: MPI Mode $m M=$M N=$N"
+    fi
+}
+
 mode_label() {
     case "$1" in
+        "serial") echo "SERIAL" ;;
         0) echo "MPI + CUDA (naive)" ;;
         1) echo "MPI + CUDA (optimized naive)" ;;
         2) echo "MPI + CUDA (row-wise)" ;;
@@ -88,21 +99,18 @@ mode_label() {
 
 
 case "$MODE" in
-    0) run_mode 0 ;;
-    1) run_mode 1 ;;
-    2) run_mode 2 ;;
-    3) run_mode 3 ;;
-    4) run_mode 4 ;;
-    5) run_mode 5 ;;
+    serial|s|S) run_mode "serial" ;;
+    0|1|2|3|4|5) run_mode "$MODE" ;;
     *)
-        echo "ERROR: invalid or missing MODE."
-        echo "  Usage: MODE=<0|1|2> [NP=<n>] [TIMEOUT=<s>] $0"
-        echo "    0 = MPI + CUDA row-wise kernel"
-        echo "    1 = MPI + CUDA optimized naive kernel"
-        echo "    2 = MPI + CUDA row-wise kernel"
-        echo "    3 = MPI + CUDA tiled kernel"
-        echo "    4 = MPI + CUDA transpose tiled kernel"
-        echo "    5 = MPI + CUDA texture memory kernel"
+        echo "Use: MODE=<mode> [NP=<n>] [TIMEOUT=<s>] $0"
+        echo "  MODE available:"
+        echo "    serial = Serial implemtation"
+        echo "    0      = MPI + CUDA naive"
+        echo "    1      = MPI + CUDA optimized naive"
+        echo "    2      = MPI + CUDA row-wise"
+        echo "    3      = MPI + CUDA tiled"
+        echo "    4      = MPI + CUDA transpose tiled"
+        echo "    5      = MPI + CUDA texture memory"
         exit 1
         ;;
 esac
