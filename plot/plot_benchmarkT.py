@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 
 # =========================
-# DATASETS (5 CSV)
+# DATASETS
 # =========================
 DATASETS = {
     "ROWWISE": "test_rowwise_p4.csv",
@@ -18,18 +18,19 @@ DATASETS = {
     "NAIVE": "test_naive_p4.csv",
     "TILED": "test_tiled_p4.csv",
     "TRANSPOSE": "test_transpose_p4.csv",
+    "TEXTURE": "test_texture_p4.csv",
 }
 
 OUT_DIR = Path("figures")
 OUT_DIR.mkdir(exist_ok=True)
 
 # =========================
-# COLORS
+# COLORS (FIXED)
 # =========================
-COLORS = ["#17A589", "#F39C12", "#5B2C6F", "#E74C3C", "#2ECC71"]
+COLORS = ["#1A2E5A", "#FFB400", "#800080", "#228B22", "#E31A1C", "#00CED1"]
 
-GRAY   = "#888780"
-CREAM  = "#F7DC6F"
+GRAY  = "#888780"
+CREAM = "#F7DC6F"
 
 # =========================
 # STYLE
@@ -46,7 +47,7 @@ plt.rcParams.update({
 })
 
 # =========================
-# LOAD FUNCTION
+# LOAD
 # =========================
 def load(path):
     df = pd.read_csv(path)
@@ -55,29 +56,37 @@ def load(path):
     df["gflops_product"] = df["gflops"]
     return df
 
-dfs = {name: load(path) for name, path in DATASETS.items()}
+dfs = {}
+for name, path in DATASETS.items():
+    try:
+        dfs[name] = load(path)
+    except Exception as e:
+        print(f"[WARNING] Cannot load {path}: {e}")
 
 # =========================
-# SIZE ORDER
+# SIZE ORDER (FIXED ×)
 # =========================
 SIZE_ORDER = [
-    "512×512","1536x512","512×1024",
+    "512×512","1536×512","512×1024",
     "1024×1024","3072×1024","1024×2048",
     "2048×2048","6144×2048","2048×4096",
     "4096×4096","12288×4096","4096×8192"
 ]
 
+names = list(dfs.keys())
+
 # =========================
-# FIGURE 1 — GFLOPS COMPARISON
+# FIGURE 1 — GFLOPS
 # =========================
 fig1, axes = plt.subplots(2, 3, figsize=(16, 9))
 fig1.suptitle("GFLOP/s comparison — per k", fontsize=13, fontweight="bold", y=1.01)
 
 k_values = [3, 6, 8, 20, 32]
-names = list(dfs.keys())
 
 for ax, k in zip(axes.flat, k_values):
+
     series = []
+    valid = []
 
     for name in names:
         df = dfs[name]
@@ -85,9 +94,16 @@ for ax, k in zip(axes.flat, k_values):
              .groupby("size")["gflops_product"]
              .mean()
              .reindex(SIZE_ORDER))
-        series.append(s)
 
-    # find common index
+        if s.dropna().empty:
+            continue
+
+        series.append(s)
+        valid.append(name)
+
+    if len(series) == 0:
+        continue
+
     common = series[0].dropna().index
     for s in series[1:]:
         common = common.intersection(s.dropna().index)
@@ -96,9 +112,9 @@ for ax, k in zip(axes.flat, k_values):
         continue
 
     idx = np.arange(len(common))
-    w = 0.15
+    w = 0.12
 
-    for i, (name, s) in enumerate(zip(names, series)):
+    for i, (name, s) in enumerate(zip(valid, series)):
         s = s.reindex(common)
         ax.bar(idx + i*w, s.values, width=w,
                label=name, color=COLORS[i % len(COLORS)])
@@ -110,12 +126,11 @@ for ax, k in zip(axes.flat, k_values):
     ax.legend(fontsize=7)
 
 axes.flat[-1].set_visible(False)
-
 fig1.tight_layout()
 fig1.savefig(OUT_DIR / "fig1_gflops_comparison.png", bbox_inches="tight")
 
 # =========================
-# FIGURE 2 — SCALING vs k
+# FIGURE 2 — SCALING
 # =========================
 SELECTED_SIZES = [
     ("4096","4096"),
@@ -131,8 +146,9 @@ fig2.suptitle("Scalability vs k", fontsize=13, fontweight="bold")
 for ax, (M, N) in zip(axes2, SELECTED_SIZES):
     m_val, n_val = int(M), int(N)
 
-    for i, (name, df) in enumerate(dfs.items()):
+    for name, df in dfs.items():
         sub = df[(df["M"] == m_val) & (df["N"] == n_val)].sort_values("k")
+
         if sub.empty:
             continue
 
@@ -140,7 +156,6 @@ for ax, (M, N) in zip(axes2, SELECTED_SIZES):
             sub["k"],
             sub["gflops_product"],
             marker="o",
-            linestyle="-",
             linewidth=2,
             label=name
         )
@@ -155,7 +170,7 @@ fig2.tight_layout()
 fig2.savefig(OUT_DIR / "fig2_scaling_vs_k.png", bbox_inches="tight")
 
 # =========================
-# FIGURE 3 — TIME BREAKDOWN
+# FIGURE 3 — TIME BREAKDOWN (SAFE)
 # =========================
 fig3, axes3 = plt.subplots(1, len(dfs), figsize=(5 * len(dfs), 5))
 fig3.suptitle("Time breakdown — M=4096, N=4096", fontsize=13, fontweight="bold")
@@ -164,7 +179,14 @@ if len(dfs) == 1:
     axes3 = [axes3]
 
 for ax, (name, df) in zip(axes3, dfs.items()):
+
+    required = {"scatter_time", "transfer_time", "product_time"}
+    if not required.issubset(df.columns):
+        ax.set_title(f"{name} (missing cols)")
+        continue
+
     sub = df[(df["M"] == 4096) & (df["N"] == 4096)].sort_values("k")
+
     if sub.empty:
         continue
 

@@ -142,7 +142,8 @@ int main(int argc, char **argv)
                                : (mode == 2) ? "CUDA row-wise"
                                : (mode == 3) ? "CUDA tiled"
                                : (mode == 4) ? "CUDA transpose tiled"
-                               :               "CUDA texture memory";
+                               : (mode == 5) ? "CUDA texture memory"
+                               :               "CUDA unknown";
 
         printf("[MPI] mode=%d (%s)  log -> %s  validate=%d\n",
                mode, mode_label, effective_log, do_validate);
@@ -179,7 +180,8 @@ int main(int argc, char **argv)
                              : (mode == 2) ? "MPI+CUDA (row-wise)"
                              : (mode == 3) ? "MPI+CUDA (tiled)"
                              : (mode == 4) ? "MPI+CUDA (transpose tiled)"
-                             :               "MPI+CUDA (texture memory)";
+                             : (mode == 5) ? "MPI+CUDA (texture memory)"
+                             :               "MPI+CUDA (unknown)";
 
         printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "
                "invocations=%d  avg_product=%.6f s  GFLOPS=%.4f\n",

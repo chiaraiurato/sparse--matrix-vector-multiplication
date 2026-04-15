@@ -22,5 +22,10 @@ MODE=1 ./run_bench.sh  to run with naive optimized kernel
 MODE=2 ./run_bench.sh  to run with row-wise kernel 
 MODE=3 ./run_bench.sh  to run with tiled kernel 
 MODE=4 ./run_bench.sh  to run with transposed tiled kernel 
-MODE=5 ./run_bench.sh  to run with texture memory (NOT YET IMPLEMENTED)
+MODE=5 ./run_bench.sh  to run with texture memory
 ```
+
+## How to validate the code in build directory 
+mpirun -np 4 ./main_mpi 4 4 3 risultati.csv MODE VALIDATION PRINT 
+
+field VALIDATION and the field PRINT can be 0 or 1 
