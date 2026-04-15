@@ -70,7 +70,8 @@ SIZE_ORDER = [
     "512×512","1536×512","512×1024",
     "1024×1024","3072×1024","1024×2048",
     "2048×2048","6144×2048","2048×4096",
-    "4096×4096","12288×4096","4096×8192"
+    "4096×4096","12288×4096","4096×8192", 
+    "24576x8192", "8192x1638"
 ]
 
 names = list(dfs.keys())
@@ -130,17 +131,23 @@ fig1.tight_layout()
 fig1.savefig(OUT_DIR / "fig1_gflops_comparison.png", bbox_inches="tight")
 
 # =========================
-# FIGURE 2 — SCALING
+# FIGURE 2 — SCALING (FIX GRID)
 # =========================
 SELECTED_SIZES = [
-    ("4096","4096"),
-    ("12288","4096"),
-    ("4096","8192"),
-    ("2048","2048"),
-    ("1024","1024"),
+    ("512","512"),("1536","512"),("512","1024"),
+    ("1024","1024"),("3072","1024"),("1024","2048"),
+    ("2048","2048"),("6144","2048"),("2048","4096"),
+    ("4096","4096"),("12288","4096"),("4096","8192"), 
+    ("24576","8192"), ("8192","16384")
 ]
 
-fig2, axes2 = plt.subplots(1, len(SELECTED_SIZES), figsize=(18, 4))
+# 👉 numero colonne fisso
+cols = 4
+rows = int(np.ceil(len(SELECTED_SIZES) / cols))
+
+fig2, axes2 = plt.subplots(rows, cols, figsize=(20, 4 * rows))
+axes2 = axes2.flatten()   # appiattisce per iterare facilmente
+
 fig2.suptitle("Scalability vs k", fontsize=13, fontweight="bold")
 
 for ax, (M, N) in zip(axes2, SELECTED_SIZES):
@@ -160,15 +167,18 @@ for ax, (M, N) in zip(axes2, SELECTED_SIZES):
             label=name
         )
 
-    ax.set_title(f"M={M}, N={N}", fontsize=10, fontweight="bold")
+    ax.set_title(f"{M}×{N}", fontsize=10, fontweight="bold")
     ax.set_xlabel("k")
     ax.set_ylabel("GFLOP/s")
     ax.set_xticks([3, 6, 8, 20, 32])
-    ax.legend(fontsize=7)
+    ax.legend(fontsize=6)
+
+# 👉 nasconde eventuali subplot vuoti
+for ax in axes2[len(SELECTED_SIZES):]:
+    ax.set_visible(False)
 
 fig2.tight_layout()
 fig2.savefig(OUT_DIR / "fig2_scaling_vs_k.png", bbox_inches="tight")
-
 # =========================
 # FIGURE 3 — TIME BREAKDOWN (SAFE)
 # =========================
