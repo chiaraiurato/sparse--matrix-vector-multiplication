@@ -1,7 +1,3 @@
-"""
-Benchmark comparison: MPI+CUDA texture vs transpose vs MPI+OpenMP + extra datasets
-"""
-
 import pandas as pd
 import numpy as np
 import matplotlib
@@ -20,6 +16,13 @@ DATASETS = {
     "TRANSPOSE": "test_transpose_p4.csv",
     "TEXTURE": "test_texture_p4.csv",
 }
+
+# DATASETS = {
+#     "ROWWISE": "test_rowwise_p4.csv",
+#     "NAIVE_OPT": "test_naive_optimized_p4.csv",
+#     "NAIVE": "test_naive_p4.csv",
+#     "SMALL_K": "test_small_k_p4.csv",
+# }
 
 OUT_DIR = Path("figures")
 OUT_DIR.mkdir(exist_ok=True)

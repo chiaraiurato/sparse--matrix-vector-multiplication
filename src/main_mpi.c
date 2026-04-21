@@ -35,6 +35,7 @@ static char *make_log_path(const char *base, int mode)
                        : (mode == 3) ? ""
                        : (mode == 4) ? ""
                        : (mode == 5) ?  ""
+                       : (mode == 6) ? ""
                        :               NULL;
  
     if (suffix == NULL) {
@@ -120,7 +121,7 @@ int main(int argc, char **argv)
     int do_validate      = (argc >= 7) ? atoi(argv[6]) : 0;
     int debug_mode       = (argc >= 8) ? atoi(argv[7]) : 0;
 
-    if (mode < 0 || mode > 5) {
+    if (mode < 0 || mode > 6) {
         if (my_rank == 0)
             fprintf(stderr, "ERROR: invalid mode %d\n", mode);
         MPI_Finalize();
@@ -143,6 +144,7 @@ int main(int argc, char **argv)
                                : (mode == 3) ? "CUDA tiled"
                                : (mode == 4) ? "CUDA transpose tiled"
                                : (mode == 5) ? "CUDA texture memory"
+                               : (mode == 6) ? "CUDA small k optimized"
                                :               "CUDA unknown";
 
         printf("[MPI] mode=%d (%s)  log -> %s  validate=%d\n",
@@ -181,6 +183,7 @@ int main(int argc, char **argv)
                              : (mode == 3) ? "MPI+CUDA (tiled)"
                              : (mode == 4) ? "MPI+CUDA (transpose tiled)"
                              : (mode == 5) ? "MPI+CUDA (texture memory)"
+                             : (mode == 6) ? "MPI+CUDA (small k optimized)"
                              :               "MPI+CUDA (unknown)";
 
         printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "
