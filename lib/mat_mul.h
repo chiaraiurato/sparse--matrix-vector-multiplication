@@ -50,9 +50,8 @@ void cuda_retrieve_and_free(CudaCtx *ctx,
                              float   *partial_Y,
                              int mb, int k, int mode);
 
-void cuda_set_device(int rank);
+int cuda_set_device(int rank);
 
-#ifdef __cplusplus
-}
-#endif
+void print_gpu_specs(int devId);
+
 #endif /* CUDA_MATMUL_H */

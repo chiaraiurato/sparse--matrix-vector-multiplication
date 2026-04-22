@@ -275,7 +275,10 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_dup(MPI_COMM_WORLD, &WORLD_COMM);
     MPI_Comm_rank(WORLD_COMM, &my_rank_world);
 
-    cuda_set_device(my_rank_world);
+    int devId = cuda_set_device(my_rank_world);
+    
+    if(my_rank_world == 0)
+        print_gpu_specs(devId);
 
     int p;
     MPI_Comm_size(WORLD_COMM, &p);

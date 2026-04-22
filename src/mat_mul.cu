@@ -29,14 +29,37 @@
         }                                                        \
     } while (0)
 
-extern "C" void cuda_set_device(int rank)
+
+extern "C" void print_gpu_specs(int devId) {
+    cudaDeviceProp prop;
+    cudaError_t err = cudaGetDeviceProperties(&prop, devId);
+    
+    if (err != cudaSuccess) {
+        printf("Error %d: %s\n", devId, cudaGetErrorString(err));
+        return;
+    }
+
+    printf("\n--- CONFIG HARDWARE GPU %d: %s ---\n", devId, prop.name);
+    printf("Compute Capability:      %d.%d\n", prop.major, prop.minor);
+    printf("Global Memory:           %.2f GB\n", prop.totalGlobalMem / (1024.0 * 1024.0 * 1024.0));
+    printf("SM Count:                %d\n", prop.multiProcessorCount);
+    printf("Shared Mem per SM:       %d KB\n", (int)(prop.sharedMemPerMultiprocessor / 1024));
+    printf("Shared Mem per Block:    %d KB\n", (int)(prop.sharedMemPerBlock / 1024));
+    printf("Max Threads per Block:   %d\n", prop.maxThreadsPerBlock);
+    printf("Warp Size:               %d\n", prop.warpSize);
+    printf("L2 Cache:                %d KB\n", prop.l2CacheSize / 1024);
+    printf("------------------------------------------------------\n\n");
+}
+
+extern "C" int cuda_set_device(int rank)
 {
     int num_gpus;
-    cudaGetDeviceCount(&num_gpus);
-    cudaSetDevice(rank % num_gpus);
-    int actual;
-    cudaGetDevice(&actual);
-    // printf("[Rank %d] Assigned to GPU %d\n", rank, actual);
+    CUDA_CHECK(cudaGetDeviceCount(&num_gpus));
+    
+    int devId = rank % num_gpus;
+    CUDA_CHECK(cudaSetDevice(devId));
+    
+    return devId;
 }
 
 typedef struct
