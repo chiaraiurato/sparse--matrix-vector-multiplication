@@ -96,7 +96,7 @@ case "$MODE" in
     *)
         echo "Use: MODE=<mode> [NP=<n>] [TIMEOUT=<s>] $0"
         echo "  MODE available:"
-        echo "    serial = Serial implemtation"
+        echo "    serial = Serial implementation"
         echo "    0      = MPI + CUDA naive"
         echo "    1      = MPI + CUDA optimized naive"
         echo "    2      = MPI + CUDA row-wise"
