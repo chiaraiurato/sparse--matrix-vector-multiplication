@@ -1,10 +1,6 @@
 #include <cuda_runtime.h>
 #include <stdio.h>
 
-// Tile dimensions
-// TILE_M : rows of A processed per block
-// TILE_N : reduction depth (columns of A = rows of X) per step
-// TILE_K : columns of X processed per block (must be >= k_max = 32)
 #define TILE_M 16
 #define TILE_N 16
 #define TILE_K 32
@@ -83,7 +79,6 @@ typedef struct
  *
  * X[l][j]  ->  XT[j][l]
  * ----------------------------------------------------------- */
-
 static void transpose_multivector(const float *X,
                                   float *XT,
                                   int nb,
@@ -100,7 +95,6 @@ static void transpose_multivector(const float *X,
 
 /**
  * Allocates device buffers and transfers local_A and local_X to the device.
- * Must be called before cuda_exec_matmul.
  */
 extern "C" void cuda_alloc_and_transfer(CudaCtx *ctx,
                                         const float *local_A,
@@ -115,10 +109,6 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx *ctx,
     ctx->cuArray = NULL;
     ctx->texX = 0;
 
-    // fprintf(stderr,
-    //         "[CUDA] Allocating on device %d: mb=%d nb=%d k=%d mode=%d\n",
-    //         ctx->device, mb, nb, k, mode);
-
     CUDA_CHECK(cudaMalloc(&ctx->d_A, mb * nb * sizeof(float)));
     CUDA_CHECK(cudaMalloc(&ctx->d_Y, mb * k * sizeof(float)));
     CUDA_CHECK(cudaMemcpy(ctx->d_A, local_A,
@@ -127,7 +117,7 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx *ctx,
 
     if (mode == 4)
     {
-        /* ── Transpose mode: X_T ──────────────────── */
+        /* Allocate memory for transposed multivector x */
         float *X_T = (float *)malloc(nb * k * sizeof(float));
         if (!X_T)
         {
@@ -148,7 +138,6 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx *ctx,
     }
     else if (mode == 5)
     {
-        // --- Create CUDA array (2D) ---
         cudaChannelFormatDesc channelDesc = cudaCreateChannelDesc<float>();
 
         CUDA_CHECK(cudaMallocArray(&ctx->cuArray,
@@ -161,17 +150,15 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx *ctx,
             ctx->cuArray,
             0, 0,
             local_X,
-            k * sizeof(float), // pitch
+            k * sizeof(float), 
             k * sizeof(float),
             nb,
             cudaMemcpyHostToDevice));
 
-        // --- Resource descriptor ---
         cudaResourceDesc resDesc = {};
         resDesc.resType = cudaResourceTypeArray;
         resDesc.res.array.array = ctx->cuArray;
 
-        // --- Texture descriptor ---
         cudaTextureDesc texDesc = {};
         texDesc.addressMode[0] = cudaAddressModeClamp;
         texDesc.addressMode[1] = cudaAddressModeClamp;
@@ -179,20 +166,16 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx *ctx,
         texDesc.readMode = cudaReadModeElementType;
         texDesc.normalizedCoords = 0;
 
-        // --- Create texture object ---
         CUDA_CHECK(cudaCreateTextureObject(&ctx->texX,
                                            &resDesc,
                                            &texDesc,
                                            NULL));
 
         ctx->tex_active = 1;
-
-        // d_X non serve più
         ctx->d_X = NULL;
     }
     else
     {
-        /* ── Default mode: X normal ──────────────────── */
         CUDA_CHECK(cudaMalloc(&ctx->d_X, nb * k * sizeof(float)));
         CUDA_CHECK(cudaMemcpy(ctx->d_X,
                               local_X,

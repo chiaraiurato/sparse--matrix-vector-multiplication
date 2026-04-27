@@ -1,14 +1,4 @@
 #!/bin/sh
-# run_bench.sh
-# Runs the serial dense matmul benchmark for all required test cases:
-#   - k values : 3, 6, 8, 20, 32  
-#   - M/N ratios: M=N, M=3*N, N=2*M  
-# MODE=0 -> naive
-# MODE=1 -> optimized naive
-# MODE=2 -> row-wise
-# MODE=3 -> tiled
-# MODE=4 -> transpose tiled
-# MODE=5 -> texture memory
 
 set -e
 

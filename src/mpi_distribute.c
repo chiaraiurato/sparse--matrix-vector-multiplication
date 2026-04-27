@@ -4,32 +4,6 @@
 #include <mpi.h>
 #include "../lib/utils.h"
 #include "../lib/mat_mul.h"
-#include "../lib/mat_mul_omp.h"
-/*
- * mpi.c
- *
- * MPI parallelization over a 2D P×Q process grid.
- *
- * Data layout:
- *   - A (M×N) distributed in 2D blocks across all processes
- *   - X (N×k) distributed as horizontal strips per grid column,
- *     broadcast along COL_COMM
- *   - Y (M×k) collected via reduction along ROW_COMM -> column 0 -> rank 0
- *
- * Execution flow:
- *   1. Set up Cartesian communicator + ROW_COMM + COL_COMM
- *   2. scatter_matrix  -> each process receives its block of A
- *   3. distribute_X    -> each process receives its strip of X
- *   4a. [mode 0,1] cuda_exec_matmul -> partial_Y = local_A * local_X  (CUDA kernel)
- *   4b. [mode 2]   omp_matmul       -> partial_Y = local_A * local_X  (OpenMP CPU)
- *   5. reduce_Y        -> sum partial results, gather on rank 0
- *   6. Cleanup
- *
- * mode values:
- *   0 -> CUDA default (with optional transpose for small k)
- *   1 -> CUDA texture memory
- *   2 -> OpenMP CPU (no device transfer)
- */
 
 #define NDIMS 2
 
@@ -88,7 +62,6 @@ static void scatter_matrix(const float *global, int rows, int cols,
     *local_cols = my_nb;
     *local = (float *)malloc(my_mb * my_nb * sizeof(float));
 
-    /* *** VERSIONE P2P *** */
     if (my_rank_world == 0) {
         for (int pi = 0; pi < P; pi++) {
             int pmb, pr_off;
@@ -139,8 +112,6 @@ static void scatter_matrix(const float *global, int rows, int cols,
  * local_X  : [output] allocated local strip
  * nb       : number of rows in this process's strip (from block_size_for)
  */
-
-/* *** P2P version *** */
 static void distribute_X(const float *X_global, int N, int k,
                           float **local_X, int nb)
 {
@@ -206,7 +177,6 @@ static void reduce_Y(const float *partial_Y, float *Y_global,
     MPI_Reduce(partial_Y, reduced, block, MPI_FLOAT,
               MPI_SUM, 0, ROW_COMM);
 
-    /* *** VERSIONE P2P *** */
     if (grid_col == 0) {
         if (my_rank_world == 0) {
             memcpy(Y_global, reduced, block * sizeof(float));
@@ -263,10 +233,11 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
  * The H<->D transfer time is measured separately and stored in res->transfer_time;
  * only the compute kernel time is stored in res->product_time and used for GFLOPS.
  *
- * A, X, Y : global matrices (rank 0 only)
- * M, N, k : global dimensions
- * res     : [output] benchmark results (rank 0 only)
- * mode    : 0 = CUDA row-wise, 1 = CUDA tiled, 2 = texture memory
+ * A, X, Y    : global matrices (rank 0 only)
+ * M, N, k    : global dimensions
+ * res        : [output] benchmark results (rank 0 only)
+ * mode       : selects which CUDA kernel to run (0-6)
+ * debug_mode : if 1, prints local matrices after scatter and product
  */
 void mpi_test_product(float *A, float *X, float *Y,
                       int M, int N, int k, Bench *res, int mode, int debug_mode)
@@ -275,10 +246,13 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_dup(MPI_COMM_WORLD, &WORLD_COMM);
     MPI_Comm_rank(WORLD_COMM, &my_rank_world);
 
+    static int specs_printed = 0;
     int devId = cuda_set_device(my_rank_world);
-    
-    if(my_rank_world == 0)
+
+    if (my_rank_world == 0 && !specs_printed) {
         print_gpu_specs(devId);
+        specs_printed = 1;
+    }
 
     int p;
     MPI_Comm_size(WORLD_COMM, &p);
@@ -298,11 +272,6 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_split(CART_COMM, grid_col, grid_row, &COL_COMM);
 
     MPI_Barrier(WORLD_COMM);
-
-    /* ------------------------------------------------------------------
-     * Scatter A and distribute X
-     * ------------------------------------------------------------------ */
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
     double t_scatter_start = MPI_Wtime();
 
     float *local_A = NULL, *local_X = NULL;
@@ -311,8 +280,7 @@ void mpi_test_product(float *A, float *X, float *Y,
     scatter_matrix(A, M, N, &local_A, &mb, &nb);
     distribute_X(X, N, k, &local_X, nb);
 
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
-    double t_scatter_end = MPI_Wtime();
+    double t_scatter_end = MPI_Wtime() - t_scatter_start;
 
     if (debug_mode == 1) {
         if (my_rank_world == 0)
@@ -325,9 +293,6 @@ void mpi_test_product(float *A, float *X, float *Y,
         debug_print_local_matrix(local_X, nb, k, "local_X");
     }
 
-    /* ------------------------------------------------------------------
-     * Local matrix product: CUDA (mode 0,1,2) 
-     * ------------------------------------------------------------------ */
     float *partial_Y = (float *)malloc(mb * k * sizeof(float));
     memset(partial_Y, 0, mb * k * sizeof(float));
 
@@ -335,45 +300,24 @@ void mpi_test_product(float *A, float *X, float *Y,
     double t_transfer_d2h_start, t_transfer_d2h_end;
     double t_prod_start,         t_prod_end;
 
-    // if (mode == 2) {
-    //     /* ---- OpenMP path: pure CPU, no device transfer ---- */
-    //     if (res != NULL) MPI_Barrier(WORLD_COMM);
-
-    //     t_transfer_h2d_start = MPI_Wtime();
-    //     t_transfer_h2d_end   = t_transfer_h2d_start;   
-
-    //     if (res != NULL) MPI_Barrier(WORLD_COMM);
-    //     t_prod_start = MPI_Wtime();
-
-    //     omp_matmul(local_A, local_X, partial_Y, mb, nb, k);
-
-    //     if (res != NULL) MPI_Barrier(WORLD_COMM);
-    //     t_prod_end = MPI_Wtime();
-
-    //     t_transfer_d2h_start = t_prod_end;
-    //     t_transfer_d2h_end   = t_prod_end;
-
-    // } else {
     CudaCtx cuda_ctx;
 
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
     t_transfer_h2d_start = MPI_Wtime();
     cuda_alloc_and_transfer(&cuda_ctx, local_A, local_X, mb, nb, k, mode);
     if (res != NULL) MPI_Barrier(WORLD_COMM);
-    t_transfer_h2d_end = MPI_Wtime();
+    t_transfer_h2d_end = MPI_Wtime() - t_transfer_h2d_start;
 
-    if (res != NULL) MPI_Barrier(WORLD_COMM);
     t_prod_start = MPI_Wtime();
     cuda_exec_matmul(&cuda_ctx, mb, nb, k, mode);
     if (res != NULL) MPI_Barrier(WORLD_COMM);
-    t_prod_end = MPI_Wtime();
+    t_prod_end = MPI_Wtime() - t_prod_start;
 
     if (res != NULL) MPI_Barrier(WORLD_COMM);
     t_transfer_d2h_start = MPI_Wtime();
     cuda_retrieve_and_free(&cuda_ctx, partial_Y, mb, k, mode);
     if (res != NULL) MPI_Barrier(WORLD_COMM);
-    t_transfer_d2h_end = MPI_Wtime();
-    
+    t_transfer_d2h_end = MPI_Wtime() - t_transfer_d2h_start;
+
     if (debug_mode == 1) {
         if (my_rank_world == 0)
             printf("\n=== after product (mode=%d) ===\n", mode);
@@ -382,18 +326,20 @@ void mpi_test_product(float *A, float *X, float *Y,
 
     reduce_Y(partial_Y, Y, mb, k, M);
 
-    /* ------------------------------------------------------------------
-     * Store timing results (identical for all modes)
-     * ------------------------------------------------------------------ */
-    if (res != NULL && my_rank_world == 0) {
-        res->scatter_time  = t_scatter_end - t_scatter_start;
-        res->product_time  = t_prod_end    - t_prod_start;
-        res->transfer_time = (t_transfer_h2d_end - t_transfer_h2d_start)
-                           + (t_transfer_d2h_end - t_transfer_d2h_start);
-        res->total_time    = res->scatter_time
-                           + res->transfer_time
-                           + res->product_time;
-        res->gflops        = (2.0 * M * N * k) / (res->product_time * 1e9);
+    double t_total_local = MPI_Wtime() - t_scatter_start;
+
+    if (res != NULL) {
+        MPI_Reduce(&t_scatter_end, &res->scatter_time, 1, MPI_DOUBLE, MPI_MAX, 0, WORLD_COMM);
+        MPI_Reduce(&t_prod_end, &res->product_time, 1, MPI_DOUBLE, MPI_MAX, 0, WORLD_COMM);
+        
+        double t_transfer_local = t_transfer_h2d_end + t_transfer_d2h_end;
+        MPI_Reduce(&t_transfer_local, &res->transfer_time, 1, MPI_DOUBLE, MPI_MAX, 0, WORLD_COMM);
+        
+        MPI_Reduce(&t_total_local, &res->total_time, 1, MPI_DOUBLE, MPI_MAX, 0, WORLD_COMM);
+
+        if (my_rank_world == 0) {
+            res->gflops = (2.0 * (double)M * N * k) / (res->product_time * 1e9);
+        }
     }
 
     /* Cleanup */
@@ -404,7 +350,4 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_free(&COL_COMM);
     MPI_Comm_free(&CART_COMM);
     MPI_Comm_free(&WORLD_COMM);
-
-    // if (my_rank_world == 0)
-    //     free(X_T);
 }

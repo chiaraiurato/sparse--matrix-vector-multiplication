@@ -4,22 +4,8 @@
 #include <mpi.h>
 #include "../lib/utils.h"
 
-/* --------------------------------------------------------------------------
- * 2D process grid descriptor
- * --------------------------------------------------------------------------
- * The global matrix A (M x N) is distributed in a P x Q process grid.
- * Each process (grid_row, grid_col) owns a local block of A:
- *   local_rows = M / P   (assumed evenly divisible for now)
- *   local_cols = N / Q
- *
- * X (N x k) is owned by processes in grid column 0, then broadcast
- * along each process row so every process gets its X strip (local_cols x k).
- *
- * Y (M x k) partial results are reduced along each process row to column 0,
- * which then holds the full Y.
- * -------------------------------------------------------------------------- */
 typedef struct {
-    MPI_Comm cart_comm;   /* 2D cartesian communicator                  */
+    MPI_Comm cart_comm;   /* 2D cartesian communicator                   */
     MPI_Comm row_comm;    /* communicator across a row  (same grid_row)  */
     MPI_Comm col_comm;    /* communicator down a column (same grid_col)  */
 
@@ -34,8 +20,7 @@ typedef struct {
     int local_cols;       /* N / Q  cols owned by this process           */
 } Grid;
 
-/* Initialise the 2D cartesian grid and sub-communicators.
- * Must be called after MPI_Init. */
+/* Initialise the 2D cartesian grid and sub-communicators. */
 int  grid_init(Grid *g, int P, int Q, int M, int N, int k);
 
 /* Free communicators held inside g. */
@@ -43,7 +28,7 @@ void grid_free(Grid *g);
 
 /* Scatter the global matrix A (M x N, row-major, on rank 0 of cart_comm)
  * to local blocks on every process.
- * local_A must be pre-allocated: local_rows * local_cols doubles. */
+ */
 void scatter_A(const Grid *g, const double *A, double *local_A);
 
 /* Distribute X (N x k, row-major, on rank 0 of cart_comm):

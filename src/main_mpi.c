@@ -23,6 +23,7 @@ static void usage(const char *prog)
             "               3 = CUDA tiled\n"
             "               4 = CUDA transpose tiled\n"
             "               5 = CUDA texture memory in X\n"
+            "               6 = CUDA optimized for small k\n"
             "  validate   : 1 = check result against serial reference\n"
             "  debug_mode : 1 = print local matrices after scatter and product\n",
             prog);

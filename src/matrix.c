@@ -5,12 +5,10 @@
 
 #define RAND_LOWER_BOUND 0
 #define RAND_UPPER_BOUND 100
-#define TILE_SIZE 64
 
 /*
  * Allocates and fills a (N x M) matrix with random doubles
  * in [RAND_LOWER_BOUND, RAND_UPPER_BOUND].
- * The caller is responsible for freeing the returned pointer.
  */
 float *generate_matrix(int N, int M) {
     float *matrix = (float *)malloc(N * M * sizeof(float));
@@ -27,7 +25,6 @@ float *generate_matrix(int N, int M) {
 
 /*
  * Allocates and zero-initialises a (N x M) matrix.
- * The caller is responsible for freeing the returned pointer.
  */
 float *generate_matrix_zero(int N, int M) {
     float *matrix = (float *)calloc(N * M, sizeof(float));

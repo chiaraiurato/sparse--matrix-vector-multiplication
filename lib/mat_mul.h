@@ -1,15 +1,3 @@
-/*
- * cuda_matmul.h
- *
- * Interfaccia C del modulo CUDA per il prodotto locale
- * partial_Y (mb×k) = local_A (mb×nb) * local_X (nb×k)
- *
- * Include questo header da mpi.c (C puro) per usare le funzioni CUDA.
- * 
- * Two execution modes are supported:
- *   mode = 0  -> default (X possibly transposed for small k, tiled kernel)
- *   mode = 1  -> texture memory (X bound as 2D cudaTextureObject_t)
- */
 #ifndef CUDA_MATMUL_H
 #define CUDA_MATMUL_H
 
