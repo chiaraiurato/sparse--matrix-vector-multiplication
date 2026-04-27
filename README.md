@@ -1,31 +1,57 @@
-# sparse-matrix-vector-multiplication
+# Dense Matrix-MultiVector Multiplication
 
-## How to compile
+This is the final project for the Parallel Computing Systems and Applications course
+(MSc Computer Engineering, University of Rome Tor Vergata, May 2026).
 
-```
+## Project Overview
+
+This project implements dense matrix-multivector multiplication ($Y = A \times X$)
+using a hybrid MPI + CUDA architecture.
+
+- **MPI** is used to distribute data and perform the reduction of results among processes.
+- **CUDA** is used to compute the local multiplication on the device of each process.
+
+The parallel strategy uses a 2D Cartesian MPI process grid to decompose matrix
+$A$ into local blocks. Each MPI rank processes its local sub-matrix,
+exchanges the required multivector slices, and contributes to the final global
+reduction of the results.
+
+## Build
+
+Load required modules:
+
+```bash
 module load mpi
 module load cuda
 ```
 
-Then move into the directory 'build'
-```
+From the build directory:
+
+```bash
 cmake ..
+make
 ```
 
-```
-make 
+## Benchmark
+
+Run benchmark experiments with:
+
+```bash
+MODE=<id> ./run_bench.sh
 ```
 
-```
-MODE=0 ./run_bench.sh  to run with naive kernel
-MODE=1 ./run_bench.sh  to run with naive optimized kernel 
-MODE=2 ./run_bench.sh  to run with row-wise kernel 
-MODE=3 ./run_bench.sh  to run with tiled kernel 
-MODE=4 ./run_bench.sh  to run with transposed tiled kernel 
-MODE=5 ./run_bench.sh  to run with texture memory
-```
+Kernel modes:
 
-## How to validate the code in build directory 
-mpirun -np 4 ./main_mpi 4 4 3 risultati.csv MODE VALIDATION PRINT 
+- MODE=0: naive kernel
+- MODE=1: naive optimized kernel
+- MODE=2: row-wise kernel
+- MODE=3: tiled kernel
+- MODE=4: transposed tiled kernel
+- MODE=5: texture memory kernel
+- MODE=6: small-k optimized kernel
 
-field VALIDATION and the field PRINT can be 0 or 1 
+If you want to run a single run then from the build directory:
+
+```bash
+mpirun -np 4 ./main_mpi M N k output.csv MODE VALIDATION PRINT
+```
