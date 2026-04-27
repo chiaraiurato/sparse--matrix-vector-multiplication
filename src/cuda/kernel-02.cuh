@@ -1,6 +1,7 @@
 #include <cuda_runtime.h>
 #include <stdio.h>
 
+
 /**
  * Row-wise matrix-multivector product.
  *

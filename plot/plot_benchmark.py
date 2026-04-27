@@ -1,7 +1,3 @@
-"""
-Benchmark comparison: MPI+CUDA texture vs transpose vs MPI+OpenMP
-"""
-
 import pandas as pd
 import numpy as np
 import matplotlib
@@ -9,130 +5,213 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from pathlib import Path
 
-TEX_CSV = "test_rowwise_p4.csv"
-TRP_CSV = "test_naive_optimized_p4.csv"
-OMP_CSV = "test_naive_p4.csv"   
+DATASETS = {
+    "ROWWISE": "test_rowwise_p4.csv",
+    "NAIVE_OPT": "test_naive_optimized_p4.csv",
+    "NAIVE": "test_naive_p4.csv",
+    "TILED": "test_tiled_p4.csv",
+    "TRANSPOSE": "test_transpose_p4.csv",
+    "TEXTURE": "test_texture_p4.csv",
+    "SMALL_K": "test_small_k_p4.csv"
+}
+
 OUT_DIR = Path("figures")
 OUT_DIR.mkdir(exist_ok=True)
 
-BLUE   = "#17A589"
-YELLOW = "#F39C12"
-PURPLE = "#5B2C6F"
-GRAY   = "#888780"
-CREAM  = "#F7DC6F"
+COLORS = ["#1A2E5A", "#FFB400", "#800080", "#228B22", "#E31A1C", "#00CED1", "#FF69B4"]
+GRAY  = "#888780"
+CREAM = "#F7DC6F"
 
 plt.rcParams.update({
-    "font.family":      "DejaVu Sans",
-    "font.size":        11,
-    "axes.spines.top":    False,
-    "axes.spines.right":  False,
-    "axes.grid":          True,
-    "grid.color":         "#e0e0e0",
-    "grid.linewidth":     0.6,
-    "figure.dpi":         150,
+    "font.family": "DejaVu Sans",
+    "font.size": 11,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.grid": True,
+    "grid.color": "#e0e0e0",
+    "grid.linewidth": 0.6,
+    "figure.dpi": 150,
 })
 
 def load(path):
     df = pd.read_csv(path)
     df.columns = df.columns.str.strip()
     df["size"] = df["M"].astype(str) + "×" + df["N"].astype(str)
-    # Use the gflops column directly from CSV
-    df["gflops_product"] = df["gflops"]
+    if "gflops" in df.columns:
+        df["gflops_product"] = df["gflops"]
+    if "speedup" in df.columns:
+        df["speedup"] = pd.to_numeric(df["speedup"], errors='coerce')
     return df
 
-def get_gflops_prod(df, k, size_order):
-    return (df[df["k"] == k]
-              .groupby("size")["gflops_product"].mean()
-              .reindex(size_order)
-              .dropna())
+dfs = {}
+for name, path in DATASETS.items():
+    try:
+        dfs[name] = load(path)
+    except Exception as e:
+        print(f"[WARNING] Cannot load {path}: {e}")
 
-tex = load(TEX_CSV)
-trp = load(TRP_CSV)
-omp = load(OMP_CSV)
+SIZE_ORDER = [
+    "512×512","1536×512","512×1024",
+    "1024×1024","3072×1024","1024×2048",
+    "2048×2048","6144×2048","2048×4096",
+    "4096×4096","12288×4096","4096×8192", 
+    "8192×8192", "24576×8192", "8192×16384"
+]
 
-SIZE_ORDER = ["512×512","1536x512","512×1024",
-              "1024×1024","3072×1024","1024×2048",
-              "2048×2048","6144×2048","2048×4096",
-              "4096×4096","12288×4096","4096×8192"]
+names = list(dfs.keys())
+k_values = [3, 6, 8, 20, 32]
 
-# FIGURE 1
-fig1, axes = plt.subplots(2, 3, figsize=(16, 9), sharey=False)
-fig1.suptitle("GFLOP/s (product_time only) — per k",
-              fontsize=13, fontweight="bold", y=1.01)
 
-for ax, k in zip(axes.flat, [3, 6, 8, 20, 32]):
-    t = get_gflops_prod(tex, k, SIZE_ORDER)
-    r = get_gflops_prod(trp, k, SIZE_ORDER)
-    o = get_gflops_prod(omp, k, SIZE_ORDER)
 
-    common = t.index.intersection(r.index).intersection(o.index)
-    if common.empty: continue
-    t, r, o = t.reindex(common), r.reindex(common), o.reindex(common)
+# ----------------- FIGURE 1 -----------------
+
+for k in k_values:
+    fig, ax = plt.subplots(figsize=(10, 6))
+    
+    series = []
+    valid = []
+
+    for name in names:
+        df = dfs[name]
+        s = (df[df["k"] == k]
+             .groupby("size")["gflops_product"]
+             .mean()
+             .reindex(SIZE_ORDER))
+
+        if s.dropna().empty:
+            continue
+
+        series.append(s)
+        valid.append(name)
+
+    if len(series) == 0:
+        plt.close(fig) 
+        continue
+
+    common = series[0].dropna().index
+    for s in series[1:]:
+        common = common.intersection(s.dropna().index)
+
+    if len(common) == 0:
+        plt.close(fig)
+        continue
 
     idx = np.arange(len(common))
-    w = 0.26
-    ax.bar(idx - w, t.values, width=w, label="ROWWISE",    color=BLUE)
-    ax.bar(idx,     r.values, width=w, label="NAIVE OPT",  color=YELLOW)
-    ax.bar(idx + w, o.values, width=w, label="NAIVE", color=PURPLE)
-    ax.set_title(f"k = {k}", fontsize=11, fontweight="bold")
-    ax.set_xticks(idx)
-    ax.set_xticklabels(common, rotation=40, ha="right", fontsize=8)
+    w = 0.8 / len(valid) 
+
+    for i, (name, s) in enumerate(zip(valid, series)):
+        s_plot = s.reindex(common)
+        ax.bar(idx + i*w, s_plot.values, width=w,
+               label=name, color=COLORS[i % len(COLORS)])
+
+    ax.set_title(f"Performance Comparison — k = {k}", fontsize=14, fontweight="bold")
+    ax.set_xticks(idx + (w * (len(valid)-1) / 2)) 
+    ax.set_xticklabels(common, rotation=35, ha="right", fontsize=9)
     ax.set_ylabel("GFLOP/s")
-    ax.legend(fontsize=8)
-
-axes.flat[-1].set_visible(False)
-fig1.tight_layout()
-fig1.savefig(OUT_DIR / "fig1_gflops_product_only.png", bbox_inches="tight")
-
-# FIGURE 2
-SELECTED_SIZES = [("4096","4096"), ("12288","4096"), ("4096","8192"),
-                  ("2048","2048"), ("1024","1024")]
-
-fig2, axes2 = plt.subplots(1, len(SELECTED_SIZES), figsize=(18, 4), sharey=False)
-fig2.suptitle("Scalability vs k ", fontsize=13, fontweight="bold")
-
-for ax, (M, N) in zip(axes2, SELECTED_SIZES):
-    m_val, n_val = int(M), int(N)
-    tf = tex[(tex["M"] == m_val) & (tex["N"] == n_val)].sort_values("k")
-    rf = trp[(trp["M"] == m_val) & (trp["N"] == n_val)].sort_values("k")
-    of = omp[(omp["M"] == m_val) & (omp["N"] == n_val)].sort_values("k")
+    ax.legend(fontsize=9, loc='upper left', bbox_to_anchor=(1, 1)) 
     
-    ax.plot(tf["k"], tf["gflops_product"], "o-",  color=BLUE,   label="ROWWISE",    linewidth=2)
-    ax.plot(rf["k"], rf["gflops_product"], "s--", color=YELLOW, label="NAIVE OPT",  linewidth=2)
-    ax.plot(of["k"], of["gflops_product"], "^:",  color=PURPLE, label="NAIVE", linewidth=2)
-    ax.set_title(f"M={M}, N={N}", fontsize=10, fontweight="bold")
+    ax.set_axisbelow(True) 
+    
+    plt.tight_layout()
+    
+    filename = f"fig1_gflops_k{k}.png"
+    fig.savefig(OUT_DIR / filename, bbox_inches="tight")
+    print(f"Saved: {filename}")
+    plt.close(fig)
+
+# ----------------- FIGURE 2 -----------------
+SELECTED_SIZES = [
+    ("512","512"),("1536","512"),("512","1024"),
+    ("1024","1024"),("3072","1024"),("1024","2048"),
+    ("2048","2048"),("6144","2048"),("2048","4096"),
+    ("4096","4096"),("12288","4096"),("4096","8192"), 
+    ("24576","8192"), ("8192","16384")
+]
+
+
+cols = 4
+rows = int(np.ceil(len(SELECTED_SIZES) / cols))
+
+rows_s = int(np.ceil(len(SELECTED_SIZES) / cols))
+fig5, axes5 = plt.subplots(rows_s, cols, figsize=(20, 4 * rows_s))
+axes5 = axes5.flatten()
+
+fig5.suptitle("Speedup Scalability vs k", fontsize=14, fontweight="bold")
+
+for ax, (M, N) in zip(axes5, SELECTED_SIZES):
+    m_val, n_val = int(M), int(N)
+    found_data = False
+
+    for i, (name, df) in enumerate(dfs.items()):
+        sub = df[(df["M"] == m_val) & (df["N"] == n_val)].sort_values("k")
+        
+        if sub.empty or "speedup" not in sub.columns:
+            continue
+        
+        found_data = True
+        ax.plot(
+            sub["k"],
+            sub["speedup"],
+            marker="o",
+            markersize=6,
+            linewidth=2,
+            label=name,
+            color=COLORS[i % len(COLORS)]
+        )
+
+    ax.set_title(f"Size: {M}×{N}", fontsize=11, fontweight="bold")
     ax.set_xlabel("k")
-    ax.set_ylabel("GFLOP/s")
+    ax.set_ylabel("Speedup (x)")
     ax.set_xticks([3, 6, 8, 20, 32])
-    ax.legend(fontsize=8)
+    ax.axhline(y=1.0, color='red', linestyle='--', linewidth=1, alpha=0.6)
+    
+    if found_data:
+        ax.legend(fontsize=7, loc="best")
 
-fig2.tight_layout()
-fig2.savefig(OUT_DIR / "fig2_scaling_k_product.png", bbox_inches="tight")
+for ax in axes5[len(SELECTED_SIZES):]:
+    ax.set_visible(False)
 
-# FIGURE 3
-fig3, axes3 = plt.subplots(1, 3, figsize=(16, 5))
+fig5.tight_layout(rect=[0, 0.03, 1, 0.95])
+fig5.savefig(OUT_DIR / "fig2_speedup_lineplot.png", bbox_inches="tight")
+
+
+# ----------------- FIGURE 3 -----------------
+fig3, axes3 = plt.subplots(1, len(dfs), figsize=(5 * len(dfs), 5))
 fig3.suptitle("Time breakdown — M=4096, N=4096", fontsize=13, fontweight="bold")
 
-datasets = [(axes3[0], tex, "TRANSPOSE"), (axes3[1], trp, "TILED"), (axes3[2], omp, "NAIVE")]
-for ax, df, title in datasets:
+if len(dfs) == 1:
+    axes3 = [axes3]
+
+for ax, (name, df) in zip(axes3, dfs.items()):
+
+    required = {"scatter_time", "transfer_time", "product_time"}
+    if not required.issubset(df.columns):
+        ax.set_title(f"{name} (missing cols)")
+        continue
+
     sub = df[(df["M"] == 4096) & (df["N"] == 4096)].sort_values("k")
-    if sub.empty: continue
-    
+
+    if sub.empty:
+        continue
+
     ks = sub["k"].astype(str).values
-    sc = sub["scatter_time"].values  * 1000
+    sc = sub["scatter_time"].values * 1000
     tr = sub["transfer_time"].values * 1000
-    pr = sub["product_time"].values  * 1000
-    x  = np.arange(len(ks))
-    
-    ax.bar(x, sc,            label="scatter",  color=GRAY)
-    ax.bar(x, tr, bottom=sc, label="transfer", color=BLUE)
-    ax.bar(x, pr, bottom=sc+tr, label="product", color=CREAM)
-    
+    pr = sub["product_time"].values * 1000
+
+    x = np.arange(len(ks))
+
+    ax.bar(x, sc, label="scatter", color=GRAY)
+    ax.bar(x, tr, bottom=sc, label="transfer", color="#17A589")
+    ax.bar(x, pr, bottom=sc + tr, label="product", color=CREAM)
+
     ax.set_xticks(x)
-    ax.set_xticklabels(["k="+k for k in ks])
+    ax.set_xticklabels(["k=" + k for k in ks])
     ax.set_ylabel("ms")
-    ax.set_title(title, fontsize=11, fontweight="bold")
-    ax.legend(fontsize=9)
+    ax.set_title(name)
+    ax.legend(fontsize=8)
 
 fig3.tight_layout()
-fig3.savefig(OUT_DIR / "fig3_time_breakdown.png", bbox_inches="tight")
+fig3.savefig(OUT_DIR / "fig3_time_comparison.png", bbox_inches="tight")
+
+print(f"All figures saved in {OUT_DIR}")

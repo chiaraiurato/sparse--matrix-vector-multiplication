@@ -1,19 +1,16 @@
- #include <cuda_runtime.h>
+#include <cuda_runtime.h>
+#include <stdio.h>
+
 
 /**
- * mat_mul_small_k.cu
- *
  * Kernel optimized for small k.
  *
- * Strategy: one WARP per row of A.
+ * Use one WARP per row of A.
  *   - The 32 threads of the warp divide the size of nb into strides of 32.
  *   - Each thread partially accumulates the k outputs of its row.
  *   - Reduction is done via __shfl_down_sync.
- *   - X is loaded in tiles into shared memory for reuse.
+ *   - X is loaded into shared memory.
  */
-
-#include <cuda_runtime.h>
-#include <stdio.h>
 
 #ifndef TILE_NB_SK
 #define TILE_NB_SK          64 

@@ -6,6 +6,7 @@
  * Naive matrix-multivector product.
  *
  * Each thread computes one element of Y.
+ * - Use Global Memory Access
  *
  */
 __global__ void matmul_naive(const float *A, const float *X, float *Y,

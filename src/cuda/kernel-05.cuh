@@ -1,6 +1,12 @@
- #include <cuda_runtime.h>
+#include <cuda_runtime.h>
+#include <stdio.h>
 
 
+/**
+ * Texture-based matrix-vector multiplication.
+ * - Matrix A is loaded into shared memory.
+ * - Matrix X instead is loaded into Texture Memory to reduce shared memory bank pressure.
+ */
 __global__ void matmul_texture(const float * __restrict__ A,
                                cudaTextureObject_t texX,
                                float * __restrict__ Y,
@@ -25,7 +31,7 @@ __global__ void matmul_texture(const float * __restrict__ A,
         }
         __syncthreads();
 
-        // Compute using texture directly (NO sX!)
+        // Compute using texture directly 
         #pragma unroll
         for (int l = 0; l < TILE_N; l++) {
 

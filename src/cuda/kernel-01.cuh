@@ -5,7 +5,8 @@
 /**
  * Optimized naive matrix-multivector product.
  *
- * Each thread computes one element of Y.
+ * Each thread computes one element of Y
+ * - Use Coalesced Memory Access.
  *
  */
 __global__ void matmul_naive_optimized(const float *A, const float *X, float *Y, 

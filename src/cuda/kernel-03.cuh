@@ -1,6 +1,7 @@
 #include <cuda_runtime.h>
 #include <stdio.h>
 
+
 /**
  * Tiled matrix-multivector product using shared memory.
  *
@@ -8,11 +9,8 @@
  * Block : (TILE_K, TILE_M)  ->  threadIdx.x = column j, threadIdx.y = row i
  *
  * Each thread accumulates one element of Y by iterating over TILE_N-wide
- * tiles of A and X loaded into shared memory, reducing global memory traffic.
+ * tiles of A and X loaded into shared memory.
  *
- * A: mb x nb  (row-major)
- * X: nb x k   (row-major)
- * Y: mb x k   (row-major)
  */
 __global__ void matmul_tiled(const float * __restrict__ A,
                                     const float * __restrict__ X,
