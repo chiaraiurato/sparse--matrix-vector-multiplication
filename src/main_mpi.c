@@ -21,9 +21,11 @@ static void usage(const char *prog)
             "               1 = CUDA optimized naive\n"
             "               2 = CUDA row-wise\n"
             "               3 = CUDA tiled\n"
-            "               4 = CUDA transpose tiled\n"
-            "               5 = CUDA texture memory in X\n"
-            "               6 = CUDA optimized for small k\n"
+            "               4 = CUDA texture memory in X\n"
+            "               5 = CUDA optimized for small k\n"
+            "               6 = CUDA \n"
+            "               7 = OpenMP (CPU)\n"
+            "               8 = OpenMP optimized (CPU)\n"
             "  validate   : 1 = check result against serial reference\n"
             "  debug_mode : 1 = print local matrices after scatter and product\n",
             prog);
@@ -37,6 +39,8 @@ static char *make_log_path(const char *base, int mode)
                        : (mode == 4) ? ""
                        : (mode == 5) ?  ""
                        : (mode == 6) ? ""
+                       : (mode == 7) ? "" 
+                       : (mode == 8) ? ""
                        :               NULL;
  
     if (suffix == NULL) {
@@ -122,7 +126,7 @@ int main(int argc, char **argv)
     int do_validate      = (argc >= 7) ? atoi(argv[6]) : 0;
     int debug_mode       = (argc >= 8) ? atoi(argv[7]) : 0;
 
-    if (mode < 0 || mode > 6) {
+    if (mode < 0 || mode > 8) {
         if (my_rank == 0)
             fprintf(stderr, "ERROR: invalid mode %d\n", mode);
         MPI_Finalize();
@@ -143,9 +147,11 @@ int main(int argc, char **argv)
                                : (mode == 1) ? "CUDA optimized naive"
                                : (mode == 2) ? "CUDA row-wise"
                                : (mode == 3) ? "CUDA tiled"
-                               : (mode == 4) ? "CUDA transpose tiled"
-                               : (mode == 5) ? "CUDA texture memory"
-                               : (mode == 6) ? "CUDA small k optimized"
+                               : (mode == 4) ? "CUDA texture memory"
+                               : (mode == 5) ? "CUDA small k optimized"
+                               : (mode == 6) ? "CUDA "
+                               : (mode == 7) ? "OpenMP naive"
+                               : (mode == 8) ? "OpenMP optimized"
                                :               "CUDA unknown";
 
         printf("[MPI] mode=%d (%s)  log -> %s  validate=%d\n",
@@ -182,9 +188,11 @@ int main(int argc, char **argv)
                              : (mode == 1) ? "MPI+CUDA (optimized naive)"
                              : (mode == 2) ? "MPI+CUDA (row-wise)"
                              : (mode == 3) ? "MPI+CUDA (tiled)"
-                             : (mode == 4) ? "MPI+CUDA (transpose tiled)"
-                             : (mode == 5) ? "MPI+CUDA (texture memory)"
-                             : (mode == 6) ? "MPI+CUDA (small k optimized)"
+                             : (mode == 4) ? "MPI+CUDA (texture memory)"
+                             : (mode == 5) ? "MPI+CUDA (small k optimized)"
+                             : (mode == 6) ? "MPI+CUDA "
+                             : (mode == 7) ? "MPI+OpenMP (naive)"
+                             : (mode == 8) ? "MPI+OpenMP (optimized)"
                              :               "MPI+CUDA (unknown)";
 
         printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "

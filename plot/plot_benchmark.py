@@ -10,15 +10,16 @@ DATASETS = {
     "NAIVE_OPT": "test_naive_optimized_p4.csv",
     "NAIVE": "test_naive_p4.csv",
     "TILED": "test_tiled_p4.csv",
-    "TRANSPOSE": "test_transpose_p4.csv",
     "TEXTURE": "test_texture_p4.csv",
-    "SMALL_K": "test_small_k_p4.csv"
+    "SMALL_K": "test_small_k_p4.csv", 
+    "OPENMP_NAIVE": "test_openmp_p4.csv",
+    "OPENMP_OPT": "test_openmp_opt_p4.csv"
 }
 
 OUT_DIR = Path("figures")
 OUT_DIR.mkdir(exist_ok=True)
 
-COLORS = ["#1A2E5A", "#FFB400", "#800080", "#228B22", "#E31A1C", "#00CED1", "#FF69B4"]
+COLORS = ["#1A2E5A", "#FFB400", "#800080", "#228B22", "#E31A1C", "#00CED1", "#FF69B4", "#2F4F4F"]
 GRAY  = "#888780"
 CREAM = "#F7DC6F"
 

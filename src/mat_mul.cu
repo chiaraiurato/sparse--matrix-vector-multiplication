@@ -11,7 +11,7 @@
 #include "cuda/kernel-03.cuh"
 #include "cuda/kernel-04.cuh"
 #include "cuda/kernel-05.cuh"
-#include "cuda/kernel-06.cuh"
+#include "openMP/kernel-07.c"
 
 #define CUDA_CHECK(call)                                         \
     do                                                           \
@@ -72,27 +72,6 @@ typedef struct
 
 
 
-/* -----------------------------------------------------------
- * Transpose X (nb x k) -> X_T (k x nb)
- * Input  : X  (nb × k)  row-major
- * Output : XT (k × nb)  row-major
- *
- * X[l][j]  ->  XT[j][l]
- * ----------------------------------------------------------- */
-static void transpose_multivector(const float *X,
-                                  float *XT,
-                                  int nb,
-                                  int k)
-{
-    for (int l = 0; l < nb; l++)
-    {
-        for (int j = 0; j < k; j++)
-        {
-            XT[j * nb + l] = X[l * k + j];
-        }
-    }
-}
-
 /**
  * Allocates device buffers and transfers local_A and local_X to the device.
  */
@@ -116,27 +95,6 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx *ctx,
     CUDA_CHECK(cudaMemset(ctx->d_Y, 0, mb * k * sizeof(float)));
 
     if (mode == 4)
-    {
-        /* Allocate memory for transposed multivector x */
-        float *X_T = (float *)malloc(nb * k * sizeof(float));
-        if (!X_T)
-        {
-            fprintf(stderr, "Error allocating X_T\n");
-            exit(EXIT_FAILURE);
-        }
-
-        transpose_multivector(local_X, X_T, nb, k);
-        CUDA_CHECK(cudaMalloc(&ctx->d_X, nb * k * sizeof(float)));
-        CUDA_CHECK(cudaMemcpy(ctx->d_X,
-                              X_T,
-                              nb * k * sizeof(float),
-                              cudaMemcpyHostToDevice));
-
-        free(X_T);
-        ctx->cuArray = NULL;
-        ctx->texX = 0;
-    }
-    else if (mode == 5)
     {
         cudaChannelFormatDesc channelDesc = cudaCreateChannelDesc<float>();
 
@@ -227,25 +185,13 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode)
         dim3 grid((k + TILE_K - 1) / TILE_K,
                   (mb + TILE_M - 1) / TILE_M);
 
-        matmul_tiled_transpose<<<grid, block>>>(
-            ctx->d_A,
-            ctx->d_X,
-            ctx->d_Y,
-            mb, nb, k);
-    }
-    else if (mode == 5)
-    {
-        dim3 block(TILE_K, TILE_M);
-        dim3 grid((k + TILE_K - 1) / TILE_K,
-                  (mb + TILE_M - 1) / TILE_M);
-
         matmul_texture<<<grid, block>>>(
             ctx->d_A,
             ctx->texX,
             ctx->d_Y,
             mb, nb, k);
     }
-    else if (mode == 6)
+    else if (mode == 5)
     {
         dim3 block(WARP_SIZE, WARPS_PER_BLOCK_SK);
         dim3 grid((mb + WARPS_PER_BLOCK_SK - 1) / WARPS_PER_BLOCK_SK, 1);

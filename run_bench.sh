@@ -19,9 +19,11 @@ run_mode(){
             "1") log="plot/test_optimized_naive_p${NP}.csv" ;;
             "2") log="plot/test_rowwise_p${NP}.csv" ;;
             "3") log="plot/test_tiled_p${NP}.csv" ;;
-            "4") log="plot/test_transpose_p${NP}.csv" ;;
-            "5") log="plot/test_texture_p${NP}.csv" ;;
-            "6") log="plot/test_smallk_p${NP}.csv" ;;
+            "4") log="plot/test_texture_p${NP}.csv" ;;
+            "5") log="plot/test_smallk_p${NP}.csv" ;;
+            "6") log="plot/_p${NP}.csv" ;; 
+            "7") log="plot/test_openmp_p${NP}.csv" ;;
+            "8") log="plot/test_openmp_opt_p${NP}.csv" ;;
             *) echo "Invalid mode $m."; exit 1 ;;
         esac
         current_bin=$BIN_MPI
@@ -82,9 +84,11 @@ mode_label() {
         1) echo "MPI + CUDA (optimized naive)" ;;
         2) echo "MPI + CUDA (row-wise)" ;;
         3) echo "MPI + CUDA (tiled)" ;;
-        4) echo "MPI + CUDA (transpose tiled)" ;;
-        5) echo "MPI + CUDA (texture memory)" ;;
-        6) echo "MPI + CUDA (small k optimized)" ;;
+        4) echo "MPI + CUDA (texture memory)" ;;
+        5) echo "MPI + CUDA (small k optimized)" ;;
+        6) echo "MPI + CUDA ()" ;;
+        7) echo "MPI + OpenMP";; 
+        8) echo "MPI + OpenMP (optimized)";;
         *) echo "unknown"                        ;;
     esac
 }
@@ -92,7 +96,7 @@ mode_label() {
 
 case "$MODE" in
     serial|s|S) run_mode "serial" ;;
-    0|1|2|3|4|5|6) run_mode "$MODE" ;;
+    0|1|2|3|4|5|6|7|8) run_mode "$MODE" ;;
     *)
         echo "Use: MODE=<mode> [NP=<n>] [TIMEOUT=<s>] $0"
         echo "  MODE available:"
@@ -101,9 +105,10 @@ case "$MODE" in
         echo "    1      = MPI + CUDA optimized naive"
         echo "    2      = MPI + CUDA row-wise"
         echo "    3      = MPI + CUDA tiled"
-        echo "    4      = MPI + CUDA transpose tiled"
-        echo "    5      = MPI + CUDA texture memory"
-        echo "    6      = MPI + CUDA small k optimized"
+        echo "    4      = MPI + CUDA texture memory"
+        echo "    5      = MPI + CUDA small k optimized"
+        echo "    7      = MPI + OpenMP naive"
+        echo "    8      = MPI + OpenMP optimized"
         exit 1
         ;;
 esac

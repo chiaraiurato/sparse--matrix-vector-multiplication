@@ -42,4 +42,16 @@ int cuda_set_device(int rank);
 
 void print_gpu_specs(int devId);
 
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void matmul_openmp(const float *A, const float *X, float *Y, int mb, int nb, int k);
+
+void matmul_openmp_opt(const float *A, const float *X, float *Y, int mb, int nb, int k);
+
+#ifdef __cplusplus
+}
+#endif
 #endif /* CUDA_MATMUL_H */

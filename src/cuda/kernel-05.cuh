@@ -3,52 +3,72 @@
 
 
 /**
- * Texture-based matrix-vector multiplication.
- * - Matrix A is loaded into shared memory.
- * - Matrix X instead is loaded into Texture Memory to reduce shared memory bank pressure.
+ * Kernel optimized for small k.
+ *
+ * Use one WARP per row of A.
+ *   - The 32 threads of the warp divide the size of nb into strides of 32.
+ *   - Each thread partially accumulates the k outputs of its row.
+ *   - Reduction is done via __shfl_down_sync.
+ *   - X is loaded into shared memory.
  */
-__global__ void matmul_texture(const float * __restrict__ A,
-                               cudaTextureObject_t texX,
-                               float * __restrict__ Y,
-                               int mb, int nb, int k)
+
+#ifndef TILE_NB_SK
+#define TILE_NB_SK          64 
+#endif
+
+#ifndef WARPS_PER_BLOCK_SK
+#define WARPS_PER_BLOCK_SK   8 
+#endif
+
+#define WARP_SIZE   32
+
+
+__global__ void matmul_small_k_optimized(const float * __restrict__ A,
+                                const float * __restrict__ X,
+                                float       * __restrict__ Y,
+                                int mb, int nb, int k)
 {
-    __shared__ float sA[TILE_M][TILE_N];
+    extern __shared__ float sX[];  
 
-    int global_i = blockIdx.y * TILE_M + threadIdx.y;
-    int global_j = blockIdx.x * TILE_K + threadIdx.x;
+    const int lane          = threadIdx.x;
+    const int warp_in_block = threadIdx.y;
+    const int row           = blockIdx.x * WARPS_PER_BLOCK_SK + warp_in_block;
+    const int tid           = warp_in_block * WARP_SIZE + lane;
+    const int block_threads = WARPS_PER_BLOCK_SK * WARP_SIZE;
 
-    float acc = 0.0f;
+    float acc[32];
+    #pragma unroll
+    for (int j = 0; j < 32; j++) acc[j] = 0.0f;
 
-    for (int t = 0; t < (nb + TILE_N - 1) / TILE_N; t++) {
+    for (int t = 0; t < nb; t += TILE_NB_SK) {
+        const int tile_size = min(TILE_NB_SK, nb - t);
 
-        for (int i = threadIdx.x; i < TILE_N; i += blockDim.x) {
-            int a_col = t * TILE_N + i;
-
-            sA[threadIdx.y][i] =
-                (global_i < mb && a_col < nb)
-                ? A[global_i * nb + a_col]
-                : 0.0f;
+        for (int idx = tid; idx < tile_size * k; idx += block_threads) {
+            const int l = idx / k;
+            const int j = idx % k;
+            sX[l * k + j] = __ldg(&X[(t + l) * k + j]);
         }
         __syncthreads();
 
-        // Compute using texture directly 
-        #pragma unroll
-        for (int l = 0; l < TILE_N; l++) {
-
-            int x_row = t * TILE_N + l;
-
-            float x = (x_row < nb && global_j < k)
-                ? tex2D<float>(texX,
-                               global_j + 0.5f,
-                               x_row + 0.5f)
-                : 0.0f;
-
-            acc += sA[threadIdx.y][l] * x;
+        if (row < mb) {
+            const float * __restrict__ a_row = A + row * nb + t;
+            for (int l = lane; l < tile_size; l += WARP_SIZE) {
+                const float a_val = __ldg(&a_row[l]);
+                const float *sx_row = sX + l * k;
+                for (int j = 0; j < k; j++)
+                    acc[j] += a_val * sx_row[j];
+            }
         }
-
         __syncthreads();
     }
 
-    if (global_i < mb && global_j < k)
-        Y[global_i * k + global_j] = acc;
+    if (row < mb) {
+        for (int j = 0; j < k; j++) {
+            #pragma unroll
+            for (int offset = WARP_SIZE / 2; offset > 0; offset >>= 1)
+                acc[j] += __shfl_down_sync(0xffffffff, acc[j], offset);
+            if (lane == 0)
+                Y[row * k + j] = acc[j];
+        }
+    }
 }

@@ -31,6 +31,18 @@ target_include_directories(cuda_mod
 )
 
 
+# OpenMP kernels
+add_library(omp_mod 
+            src/openMP/kernel-07.c
+            src/openMP/kernel-08.c)
+            
+target_link_libraries(omp_mod PRIVATE OpenMP::OpenMP_C)
+
+target_include_directories(omp_mod
+    PUBLIC src/openMP
+)
+
+
 # ------------------------------------------------------------
 # MPI parallelization layer (links both CUDA and OpenMP kernels)
 # ------------------------------------------------------------
@@ -40,6 +52,7 @@ target_link_libraries(mpi_mod
     PUBLIC
         MPI::MPI_C
         cuda_mod
+        omp_mod 
 )
 
 
@@ -71,6 +84,7 @@ target_link_libraries(main_mpi
         validation_mod
         mpi_mod
         cuda_mod
+        omp_mod
         MPI::MPI_C
         OpenMP::OpenMP_C
         cudart

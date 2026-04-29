@@ -46,9 +46,8 @@ Kernel modes:
 - MODE=1: naive optimized kernel
 - MODE=2: row-wise kernel
 - MODE=3: tiled kernel
-- MODE=4: transposed tiled kernel
-- MODE=5: texture memory kernel
-- MODE=6: small-k optimized kernel
+- MODE=4: texture memory kernel
+- MODE=5: small-k optimized kernel
 
 If you want to run a single run then from the build directory:
 
