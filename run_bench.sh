@@ -21,12 +21,12 @@ run_mode(){
             "3") log="plot/test_tiled_p${NP}.csv" ;;
             "4") log="plot/test_texture_p${NP}.csv" ;;
             "5") log="plot/test_smallk_p${NP}.csv" ;;
-            "6") log="plot/register_tiled_p${NP}.csv" ;; 
+            "6") log="plot/test_register_tiled_p${NP}.csv" ;; 
             "7") log="plot/test_openmp_p${NP}.csv" ;;
             "8") log="plot/test_openmp_opt_p${NP}.csv" ;;
             *) echo "Invalid mode $m."; exit 1 ;;
         esac
-        current_bin=$BIN_MPI
+        current_bin=$BIN_MPI    
     fi
     echo "" 
     echo "----------------------------------------"

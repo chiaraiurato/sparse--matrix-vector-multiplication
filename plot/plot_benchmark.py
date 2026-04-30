@@ -7,12 +7,12 @@ from pathlib import Path
 
 DATASETS = {
     "ROWWISE": "test_rowwise_p4.csv",
-    "NAIVE_OPT": "test_naive_optimized_p4.csv",
+    "NAIVE_OPT": "test_optimized_naive_p4.csv",
     "NAIVE": "test_naive_p4.csv",
     "TILED": "test_tiled_p4.csv",
     "TEXTURE": "test_texture_p4.csv",
-    "SMALL_K": "test_small_k_p4.csv", 
-    "REGISTER_TILED": "test_register_tiled_p4.csv",
+    "SMALL_K": "test_smallk_p4.csv", 
+    "REGISTER_TILED": "register_tiled_p4.csv",
     "OPENMP_NAIVE": "test_openmp_p4.csv",
     "OPENMP_OPT": "test_openmp_opt_p4.csv"
 }
@@ -20,7 +20,7 @@ DATASETS = {
 OUT_DIR = Path("figures")
 OUT_DIR.mkdir(exist_ok=True)
 
-COLORS = ["#003f5c", "#2fafce", "#7a5195", "#bc5090", "#ff7c43", "#ffa600", "#005f52", "#66c2a5", "#58508d"]
+COLORS = ["#003f5c", "#ff1f5b", "#00cd6c", "#ffc61e", "#af58ba", "#ef7627", "#00b0f0", "#ad3a3a", "#1fcecb"]
 GRAY  = "#888780"
 CREAM = "#F7DC6F"
 
