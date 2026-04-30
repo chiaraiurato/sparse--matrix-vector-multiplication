@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.5)
 set(CUDA_ARCH "75" CACHE STRING "CUDA compute capability (e.g. 80 for sm_80)")
+
 set(CMAKE_CUDA_ARCHITECTURES ${CUDA_ARCH})
 project(parallel-matrix-vector-multiplication C CUDA)
 
 set(CMAKE_C_STANDARD 99)
-set(CMAKE_C_FLAGS "-O3 -march=native")  
+#set(CMAKE_C_FLAGS "-O3 -march=native")  
 
 find_package(MPI REQUIRED)
 find_package(OpenMP REQUIRED)
@@ -41,7 +42,9 @@ target_link_libraries(omp_mod PRIVATE OpenMP::OpenMP_C)
 target_include_directories(omp_mod
     PUBLIC src/openMP
 )
-
+target_compile_options(omp_mod PRIVATE
+    -O3 -march=cascadelake -ffast-math -funroll-loops
+)
 
 # ------------------------------------------------------------
 # MPI parallelization layer (links both CUDA and OpenMP kernels)
