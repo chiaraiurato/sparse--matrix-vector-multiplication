@@ -12,6 +12,7 @@ DATASETS = {
     "TILED": "test_tiled_p4.csv",
     "TEXTURE": "test_texture_p4.csv",
     "SMALL_K": "test_small_k_p4.csv", 
+    "REGISTER_TILED": "test_register_tiled_p4.csv",
     "OPENMP_NAIVE": "test_openmp_p4.csv",
     "OPENMP_OPT": "test_openmp_opt_p4.csv"
 }
@@ -19,7 +20,7 @@ DATASETS = {
 OUT_DIR = Path("figures")
 OUT_DIR.mkdir(exist_ok=True)
 
-COLORS = ["#1A2E5A", "#FFB400", "#800080", "#228B22", "#E31A1C", "#00CED1", "#FF69B4", "#2F4F4F"]
+COLORS = ["#003f5c", "#2fafce", "#7a5195", "#bc5090", "#ff7c43", "#ffa600", "#005f52", "#66c2a5", "#58508d"]
 GRAY  = "#888780"
 CREAM = "#F7DC6F"
 

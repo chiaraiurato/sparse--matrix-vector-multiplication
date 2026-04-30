@@ -21,7 +21,7 @@ run_mode(){
             "3") log="plot/test_tiled_p${NP}.csv" ;;
             "4") log="plot/test_texture_p${NP}.csv" ;;
             "5") log="plot/test_smallk_p${NP}.csv" ;;
-            "6") log="plot/_p${NP}.csv" ;; 
+            "6") log="plot/register_tiled_p${NP}.csv" ;; 
             "7") log="plot/test_openmp_p${NP}.csv" ;;
             "8") log="plot/test_openmp_opt_p${NP}.csv" ;;
             *) echo "Invalid mode $m."; exit 1 ;;
@@ -86,7 +86,7 @@ mode_label() {
         3) echo "MPI + CUDA (tiled)" ;;
         4) echo "MPI + CUDA (texture memory)" ;;
         5) echo "MPI + CUDA (small k optimized)" ;;
-        6) echo "MPI + CUDA ()" ;;
+        6) echo "MPI + CUDA (register tiled)" ;;
         7) echo "MPI + OpenMP";; 
         8) echo "MPI + OpenMP (optimized)";;
         *) echo "unknown"                        ;;
@@ -107,6 +107,7 @@ case "$MODE" in
         echo "    3      = MPI + CUDA tiled"
         echo "    4      = MPI + CUDA texture memory"
         echo "    5      = MPI + CUDA small k optimized"
+        echo "    6      = MPI + CUDA register tiled"
         echo "    7      = MPI + OpenMP naive"
         echo "    8      = MPI + OpenMP optimized"
         exit 1
