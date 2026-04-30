@@ -239,11 +239,6 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
  * mode       : selects which CUDA kernel to run (0-6)
  * debug_mode : if 1, prints local matrices after scatter and product
  */
-
-
-/**
- * Versione aggiornata di mpi_test_product in mpi_distribute.c
- */
 void mpi_test_product(float *A, float *X, float *Y,
                       int M, int N, int k, Bench *res, int mode, int debug_mode)
 {
@@ -264,7 +259,6 @@ void mpi_test_product(float *A, float *X, float *Y,
     MPI_Comm_split(CART_COMM, grid_row, grid_col, &ROW_COMM);
     MPI_Comm_split(CART_COMM, grid_col, grid_row, &COL_COMM);
 
-    /* 2. Distribuzione matrici (Invariato) */
     MPI_Barrier(WORLD_COMM);
     double t_scatter_start = MPI_Wtime();
     float *local_A = NULL, *local_X = NULL;
@@ -273,7 +267,6 @@ void mpi_test_product(float *A, float *X, float *Y,
     distribute_X(X, N, k, &local_X, nb);
     double t_scatter_end = MPI_Wtime() - t_scatter_start;
 
-    /* 3. Calcolo del Prodotto (Punto di modifica) */
     float *partial_Y = (float *)malloc(mb * k * sizeof(float));
     memset(partial_Y, 0, mb * k * sizeof(float));
 
@@ -281,7 +274,7 @@ void mpi_test_product(float *A, float *X, float *Y,
     double t_prod_start, t_prod_end;
 
     if (mode == 7 || mode == 8) {
-        /* --- PERCORSO OPENMP (CPU) --- */
+        /* Here we are executing the OpenMP version */
         if (res != NULL) MPI_Barrier(WORLD_COMM);
         
         t_prod_start = MPI_Wtime();
@@ -294,15 +287,11 @@ void mpi_test_product(float *A, float *X, float *Y,
         
         if (res != NULL) MPI_Barrier(WORLD_COMM);
         t_prod_end = MPI_Wtime() - t_prod_start;
-        
-        t_prod_end = MPI_Wtime() - t_prod_start;
-        
-        // I tempi di trasferimento per la CPU sono logicamente 0
+    
         t_transfer_h2d_end = 0;
         t_transfer_d2h_end = 0;
-    } 
-    else {
-        /* --- PERCORSO CUDA (GPU) --- */
+    } else {
+        /* Here we are executing the CUDA version */
         CudaCtx cuda_ctx;
         double t_h2d_start, t_d2h_start;
 
@@ -312,7 +301,7 @@ void mpi_test_product(float *A, float *X, float *Y,
         t_transfer_h2d_end = MPI_Wtime() - t_h2d_start;
 
         t_prod_start = MPI_Wtime();
-        cuda_exec_matmul(&cuda_ctx, mb, nb, k, mode);
+        cuda_exec_matmul(&cuda_ctx, mb, nb, k, mode, my_rank_world);
         if (res != NULL) MPI_Barrier(WORLD_COMM);
         t_prod_end = MPI_Wtime() - t_prod_start;
 
@@ -322,12 +311,11 @@ void mpi_test_product(float *A, float *X, float *Y,
         t_transfer_d2h_end = MPI_Wtime() - t_d2h_start;
     }
 
-    /* 4. Riduzione dei risultati (Invariato) */
     reduce_Y(partial_Y, Y, mb, k, M);
 
     double t_total_local = MPI_Wtime() - t_scatter_start;
 
-    /* 5. Raccolta statistiche per il Bench */
+    /* We do a reduction to take the maximum time across all processes*/
     if (res != NULL) {
         MPI_Reduce(&t_scatter_end, &res->scatter_time, 1, MPI_DOUBLE, MPI_MAX, 0, WORLD_COMM);
         MPI_Reduce(&t_prod_end, &res->product_time, 1, MPI_DOUBLE, MPI_MAX, 0, WORLD_COMM);

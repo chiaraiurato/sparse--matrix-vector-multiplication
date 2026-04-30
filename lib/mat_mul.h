@@ -32,7 +32,7 @@ void cuda_alloc_and_transfer(CudaCtx     *ctx,
                               const float *local_X,
                               int mb, int nb, int k, int mode);
 
-void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode);
+void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode, int rank);
 
 void cuda_retrieve_and_free(CudaCtx *ctx,
                              float   *partial_Y,

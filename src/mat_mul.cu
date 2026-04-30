@@ -11,7 +11,8 @@
 #include "cuda/kernel-03.cuh"
 #include "cuda/kernel-04.cuh"
 #include "cuda/kernel-05.cuh"
-#include "openMP/kernel-07.c"
+#include "cuda/kernel-06.cuh"
+
 
 #define CUDA_CHECK(call)                                         \
     do                                                           \
@@ -148,9 +149,14 @@ extern "C" void cuda_alloc_and_transfer(CudaCtx *ctx,
 /**
  * Launches the appropriate CUDA kernel on the device buffers held in ctx.
  */
-extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode)
+extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode, int rank)
 {
     CUDA_CHECK(cudaSetDevice(ctx->device));
+
+    cudaEvent_t start, stop;
+    cudaEventCreate(&start);
+    cudaEventCreate(&stop);
+    cudaEventRecord(start);
 
     if (mode == 0)
     {
@@ -200,9 +206,25 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode)
         matmul_small_k_optimized<<<grid, block, shared_mem_size>>>(
             ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
     }
+    else if (mode == 6)
+    {
+        dim3 block(BN_8 / TN_8, BM_8 / TM_8); // (8, 8)
+        dim3 grid((k + BN_8 - 1) / BN_8, (mb + BM_8 - 1) / BM_8);
+        matmul_register_tiled<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
+    }
 
+    
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+
+    float milliseconds = 0;
+    cudaEventElapsedTime(&milliseconds, start, stop);
+
+    printf("[GPU Rank %d] Kernel Time: %.6f ms\n", rank, milliseconds);
+
+    cudaEventDestroy(start);
+    cudaEventDestroy(stop);
     CUDA_CHECK(cudaGetLastError());
-    CUDA_CHECK(cudaDeviceSynchronize());
 }
 
 /**

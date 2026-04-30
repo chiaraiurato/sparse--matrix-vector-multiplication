@@ -23,7 +23,7 @@ static void usage(const char *prog)
             "               3 = CUDA tiled\n"
             "               4 = CUDA texture memory in X\n"
             "               5 = CUDA optimized for small k\n"
-            "               6 = CUDA \n"
+            "               6 = CUDA register tiling\n"
             "               7 = OpenMP (CPU)\n"
             "               8 = OpenMP optimized (CPU)\n"
             "  validate   : 1 = check result against serial reference\n"
@@ -41,6 +41,7 @@ static char *make_log_path(const char *base, int mode)
                        : (mode == 6) ? ""
                        : (mode == 7) ? "" 
                        : (mode == 8) ? ""
+                       : (mode == 7) ? ""
                        :               NULL;
  
     if (suffix == NULL) {
@@ -149,7 +150,7 @@ int main(int argc, char **argv)
                                : (mode == 3) ? "CUDA tiled"
                                : (mode == 4) ? "CUDA texture memory"
                                : (mode == 5) ? "CUDA small k optimized"
-                               : (mode == 6) ? "CUDA "
+                               : (mode == 6) ? "CUDA register tiling"
                                : (mode == 7) ? "OpenMP naive"
                                : (mode == 8) ? "OpenMP optimized"
                                :               "CUDA unknown";
@@ -190,7 +191,7 @@ int main(int argc, char **argv)
                              : (mode == 3) ? "MPI+CUDA (tiled)"
                              : (mode == 4) ? "MPI+CUDA (texture memory)"
                              : (mode == 5) ? "MPI+CUDA (small k optimized)"
-                             : (mode == 6) ? "MPI+CUDA "
+                             : (mode == 6) ? "MPI+CUDA (register tiling)"
                              : (mode == 7) ? "MPI+OpenMP (naive)"
                              : (mode == 8) ? "MPI+OpenMP (optimized)"
                              :               "MPI+CUDA (unknown)";
