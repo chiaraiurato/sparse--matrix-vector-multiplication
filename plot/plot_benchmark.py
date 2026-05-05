@@ -17,8 +17,8 @@ DATASETS = {
     "OPENMP_OPT": "test_openmp_opt_p4.csv"
 }
 
-OUT_DIR = Path("figures")
-OUT_DIR.mkdir(exist_ok=True)
+OUT_DIR = Path("figures/square_benchmark")
+OUT_DIR.mkdir(parent=True, exist_ok=True)
 
 COLORS = ["#003f5c", "#ff1f5b", "#00cd6c", "#ffc61e", "#af58ba", "#ef7627", "#00b0f0", "#ad3a3a", "#1fcecb"]
 GRAY  = "#888780"
