@@ -12,10 +12,11 @@
 static void usage(const char *prog)
 {
     fprintf(stderr,
-            "Usage: mpirun -np <nprocs> %s <M> <N> <k> <log_path> [mode] [validate] [debug_mode]\n"
+            "Usage: mpirun -np <nprocs> %s <M> <N> <k> <P> <Q> <log_path> [mode] [validate] [debug_mode]\n"
             "  nprocs     : number of MPI processes\n"
             "  M, N       : dimensions of matrix A (M rows, N columns)\n"
             "  k          : number of columns in the multivector X\n"
+            "  P, Q       : dimensions of the 2D process grid (P*Q must be equal to nprocs)\n"
             "  log_path   : path to the CSV log file\n"
             "  mode       : 0 = CUDA naive\n"
             "               1 = CUDA optimized naive\n"
@@ -72,7 +73,7 @@ static char *make_log_path(const char *base, int mode)
  * Y is zeroed before each invocation on rank 0.
  */
 static Bench run_parallel_matmul(float *A, float *X, float *Y,
-                                  int M, int N, int k, int mode, int debug_mode)
+                                   int M, int N, int k, int P, int Q, int mode, int debug_mode)
 {
     Bench res, acc;
     memset(&res,  0, sizeof(res));
@@ -85,7 +86,7 @@ static Bench run_parallel_matmul(float *A, float *X, float *Y,
         if (my_rank == 0 && Y != NULL)
             memset(Y, 0, M * k * sizeof(float));
 
-        mpi_test_product(A, X, Y, M, N, k, &res, mode, debug_mode);
+        mpi_test_product(A, X, Y, M, N, k, P, Q, &res, mode, debug_mode);
 
         acc.scatter_time  += res.scatter_time;
         acc.transfer_time += res.transfer_time;
@@ -113,7 +114,7 @@ int main(int argc, char **argv)
     MPI_Comm_rank(MPI_COMM_WORLD, &my_rank);
     MPI_Comm_size(MPI_COMM_WORLD, &p);
 
-    if (argc < 5) {
+    if (argc < 7) {
         if (my_rank == 0) usage(argv[0]);
         MPI_Finalize();
         return EXIT_FAILURE;
@@ -122,14 +123,24 @@ int main(int argc, char **argv)
     int M                = atoi(argv[1]);
     int N                = atoi(argv[2]);
     int k                = atoi(argv[3]);
-    const char *log_path = argv[4];
-    int mode             = (argc >= 6) ? atoi(argv[5]) : 0;
-    int do_validate      = (argc >= 7) ? atoi(argv[6]) : 0;
-    int debug_mode       = (argc >= 8) ? atoi(argv[7]) : 0;
+    int P                = atoi(argv[4]);
+    int Q                = atoi(argv[5]);
+    const char *log_path = argv[6];
+    int mode             = (argc >= 8) ? atoi(argv[7]) : 0;
+    int do_validate      = (argc >= 9) ? atoi(argv[8]) : 0;
+    int debug_mode       = (argc >= 10) ? atoi(argv[9]) : 0;
 
     if (mode < 0 || mode > 8) {
         if (my_rank == 0)
             fprintf(stderr, "ERROR: invalid mode %d\n", mode);
+        MPI_Finalize();
+        return EXIT_FAILURE;
+    }
+
+    if (P * Q != p) {
+        if (my_rank == 0)
+            fprintf(stderr, "ERROR: P * Q (%d * %d = %d) must be equal to the number of processes (%d)\n",
+                    P, Q, P * Q, p);
         MPI_Finalize();
         return EXIT_FAILURE;
     }
@@ -155,8 +166,8 @@ int main(int argc, char **argv)
                                : (mode == 8) ? "OpenMP optimized"
                                :               "CUDA unknown";
 
-        printf("[MPI] mode=%d (%s)  log -> %s  validate=%d\n",
-               mode, mode_label, effective_log, do_validate);
+        printf("[MPI] mode=%d (%s)  log -> %s  validate=%d  grid=%dx%d\n",
+               mode, mode_label, effective_log, do_validate, P, Q);
 
         if (logger_init(effective_log) != 0) {
             fprintf(stderr, "ERROR: could not open log file '%s'\n",
@@ -175,15 +186,13 @@ int main(int argc, char **argv)
     }
 
     /* Run benchmark */
-    Bench res = run_parallel_matmul(A, X, Y, M, N, k, mode, debug_mode);
+    Bench res = run_parallel_matmul(A, X, Y, M, N, k, P, Q, mode, debug_mode);
 
     /* Print and log results on rank 0 only */
     if (my_rank == 0) {
 
         if(debug_mode == 1)
             print_assignment(A, X, Y, M, N, k);
-        int grid_dims[2] = {0, 0};
-        MPI_Dims_create(p, 2, grid_dims);
 
         const char *mode_str = (mode == 0) ? "MPI+CUDA (naive)"
                              : (mode == 1) ? "MPI+CUDA (optimized naive)"
@@ -199,7 +208,7 @@ int main(int argc, char **argv)
         printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "
                "invocations=%d  avg_product=%.6f s  GFLOPS=%.4f\n",
                mode_str,
-               grid_dims[0], grid_dims[1],
+               P, Q,
                M, N, k,
                NUM_INVOCATIONS, res.product_time, res.gflops);
 

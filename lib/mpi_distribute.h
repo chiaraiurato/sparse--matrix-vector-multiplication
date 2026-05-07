@@ -44,6 +44,6 @@ void reduce_Y(const Grid *g, const double *local_Y, double *global_Y);
 
 
 void mpi_test_product(float *A, float *X, float *Y,
-                       int M, int N, int k, Bench *res, int mode, int debug_mode);
+                       int M, int N, int k, int P, int Q, Bench *res, int mode, int debug_mode);
 
 #endif /* MPI_H */

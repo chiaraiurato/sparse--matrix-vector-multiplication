@@ -6,6 +6,8 @@ mkdir -p logs
 BIN_MPI="./build/main_mpi"
 BIN_SERIAL="./build/main_serial"
 NP=${NP:-4}
+P=${P:-2}
+Q=${Q:-2}
 TIMEOUT=${TIMEOUT:-60}
 
 run_mode(){
@@ -73,7 +75,7 @@ execute_cmd() {
     if [ "$m" = "serial" ]; then
         timeout $TIMEOUT $BIN_SERIAL $M $N $K "$log" || echo "  TIMEOUT/ERROR: Serial M=$M N=$N"
     else
-        timeout $TIMEOUT mpirun -np $NP $BIN_MPI $M $N $K "$log" $m || echo "  TIMEOUT/ERROR: MPI Mode $m M=$M N=$N"
+        timeout $TIMEOUT mpirun -np $NP $BIN_MPI $M $N $K $P $Q "$log" $m || echo "  TIMEOUT/ERROR: MPI Mode $m M=$M N=$N"
     fi
 }
 

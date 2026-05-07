@@ -240,17 +240,25 @@ static void debug_print_local_matrix(const float *mat, int rows, int cols,
  * debug_mode : if 1, prints local matrices after scatter and product
  */
 void mpi_test_product(float *A, float *X, float *Y,
-                      int M, int N, int k, Bench *res, int mode, int debug_mode)
+                      int M, int N, int k, int P, int Q, Bench *res, int mode, int debug_mode)
 {
-    /* 1. Setup dei comunicatori (Invariato) */
+    /* 1. Setup Communicators */
     MPI_Comm_dup(MPI_COMM_WORLD, &WORLD_COMM);
     MPI_Comm_rank(WORLD_COMM, &my_rank_world);
 
     int devId = cuda_set_device(my_rank_world);
     int p;
     MPI_Comm_size(WORLD_COMM, &p);
-    dims[0] = 0; dims[1] = 0;
-    MPI_Dims_create(p, NDIMS, dims);
+
+    if (P * Q != p) {
+        if (my_rank_world == 0) {
+            fprintf(stderr, "ERROR: P * Q (%d * %d = %d) must be equal to the number of processes (%d)\n",
+                    P, Q, P * Q, p);
+        }
+        MPI_Abort(WORLD_COMM, EXIT_FAILURE);
+    }
+
+    dims[0] = P; dims[1] = Q;
     int periods[NDIMS] = {0, 0};
     MPI_Cart_create(WORLD_COMM, NDIMS, dims, periods, 0, &CART_COMM);
     int coords[NDIMS];

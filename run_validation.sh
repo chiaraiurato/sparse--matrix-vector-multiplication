@@ -3,7 +3,9 @@
 set -e
 
 BIN_MPI="./build/main_mpi"
-NP=${NP:-4}              
+NP=${NP:-4}
+P=${P:-2}
+Q=${Q:-2}
 VALIDATION_LOG="plot/validation_results.csv"
 VALIDATE_FLAG=1        # this activates validation mode in the executable    
 DEBUG_MODE=0
@@ -33,7 +35,7 @@ for mode in $MODES; do
                 printf "Exec: Mode=%s M=%-5d N=%-5d K=%-2d | " "$mode" "$M" "$N" "$K"
                 
                 set +e
-                output=$(timeout $TIMEOUT_VAL mpirun -np $NP $BIN_MPI $M $N $K "plot/tmp_val.csv" $mode $VALIDATE_FLAG $DEBUG_MODE 2>&1)
+                output=$(timeout $TIMEOUT_VAL mpirun -np $NP $BIN_MPI $M $N $K $P $Q "plot/tmp_val.csv" $mode $VALIDATE_FLAG $DEBUG_MODE 2>&1)
                 exit_code=$?
                 set -e
                 

@@ -28,7 +28,7 @@ COLORS = ["#003f5c", "#ff1f5b", "#00cd6c", "#ffc61e", "#af58ba",
 GRAY  = "#888780"
 CREAM = "#F7DC6F"
 
-# 🔥 SOLO queste dimensioni vengono analizzate
+
 ALLOWED_SIZES = [
     ("512","1024"),
     ("1024","2048"),
