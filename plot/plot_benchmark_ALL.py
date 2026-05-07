@@ -12,13 +12,13 @@ DATASETS = {
     "TILED": "test_tiled_p4.csv",
     "TEXTURE": "test_texture_p4.csv",
     "SMALL_K": "test_smallk_p4.csv", 
-    "REGISTER_TILED": "register_tiled_p4.csv",
+    "REGISTER_TILED": "test_register_tiled_p4.csv",
     "OPENMP_NAIVE": "test_openmp_p4.csv",
     "OPENMP_OPT": "test_openmp_opt_p4.csv"
 }
 
-OUT_DIR = Path("figures/square_benchmark")
-OUT_DIR.mkdir(parent=True, exist_ok=True)
+OUT_DIR = Path("figures/all")
+OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 COLORS = ["#003f5c", "#ff1f5b", "#00cd6c", "#ffc61e", "#af58ba", "#ef7627", "#00b0f0", "#ad3a3a", "#1fcecb"]
 GRAY  = "#888780"
