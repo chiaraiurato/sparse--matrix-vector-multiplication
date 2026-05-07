@@ -15,7 +15,7 @@ DATASETS = {
     "TILED": "test_tiled_p4.csv",
     "TEXTURE": "test_texture_p4.csv",
     "SMALL_K": "test_smallk_p4.csv", 
-    "REGISTER_TILED": "register_tiled_p4.csv",
+    "REGISTER_TILED": "test_register_tiled_p4.csv",
     "OPENMP_NAIVE": "test_openmp_p4.csv",
     "OPENMP_OPT": "test_openmp_opt_p4.csv"
 }
