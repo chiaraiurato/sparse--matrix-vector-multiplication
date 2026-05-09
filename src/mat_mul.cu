@@ -153,11 +153,6 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode, 
 {
     CUDA_CHECK(cudaSetDevice(ctx->device));
 
-    cudaEvent_t start, stop;
-    cudaEventCreate(&start);
-    cudaEventCreate(&stop);
-    cudaEventRecord(start);
-
     if (mode == 0)
     {
         dim3 block(32, 32);
@@ -213,18 +208,8 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode, 
         matmul_register_tiled<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
     }
 
-    
-    cudaEventRecord(stop);
-    cudaEventSynchronize(stop);
-
-    float milliseconds = 0;
-    cudaEventElapsedTime(&milliseconds, start, stop);
-
-    printf("[GPU Rank %d] Kernel Time: %.6f ms\n", rank, milliseconds);
-
-    cudaEventDestroy(start);
-    cudaEventDestroy(stop);
     CUDA_CHECK(cudaGetLastError());
+    CUDA_CHECK(cudaDeviceSynchronize());
 }
 
 /**

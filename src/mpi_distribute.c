@@ -322,6 +322,16 @@ void mpi_test_product(float *A, float *X, float *Y,
     reduce_Y(partial_Y, Y, mb, k, M);
 
     double t_total_local = MPI_Wtime() - t_scatter_start;
+    
+    // if(my_rank_world == 0) {
+    //     printf("\nMatrix Y:");
+    //     for (int i = 0; i < M; i++) {
+    //         for(int j = 0; j < k; j++) {
+    //             printf("%f ", Y[i*k + j]);
+    //         }
+    //         printf("\n");
+    //     }
+    // }       
 
     /* We do a reduction to take the maximum time across all processes*/
     if (res != NULL) {

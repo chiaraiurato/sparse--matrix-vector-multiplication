@@ -37,6 +37,8 @@ ALLOWED_SIZES = [
     ("8192","8192")
 ]
 
+SPEEDUP_SIZES = [("512","512"), ("2048","2048"), ("8192","8192")]
+
 SIZE_ORDER = [f"{m}×{n}" for m, n in ALLOWED_SIZES]
 SELECTED_SIZES = ALLOWED_SIZES
 
@@ -152,25 +154,24 @@ for k in k_values:
 # ----------------- FIGURE 2 -----------------
 # Speedup vs k per size
 
-cols = 4
-rows = int(np.ceil(len(SELECTED_SIZES) / cols))
+cols = 3 
+rows = 1
 
-fig2, axes2 = plt.subplots(rows, cols, figsize=(20, 4 * rows))
-axes2 = axes2.flatten()
+fig2, axes2 = plt.subplots(rows, cols, figsize=(15, 5))
+if cols == 1: axes2 = [axes2] 
 
-fig2.suptitle("Speedup Scalability vs k", fontweight="bold")
+fig2.suptitle("Speedup Scalability vs k", fontweight="bold", y=1.05)
 
-for ax, (M, N) in zip(axes2, SELECTED_SIZES):
+for ax, (M, N) in zip(axes2, SPEEDUP_SIZES):
     found = False
 
     for i, (name, df) in enumerate(dfs.items()):
-        sub = df[(df["M"] == M) & (df["N"] == N)].sort_values("k")
+        sub = df[(df["M"] == str(M)) & (df["N"] == str(N))].sort_values("k")
 
         if sub.empty or "speedup" not in sub.columns:
             continue
 
         found = True
-
         ax.plot(sub["k"],
                 sub["speedup"],
                 marker="o",
@@ -178,17 +179,14 @@ for ax, (M, N) in zip(axes2, SELECTED_SIZES):
                 label=name,
                 color=COLORS[i % len(COLORS)])
 
-    ax.set_title(f"{M}×{N}", fontweight="bold")
+    ax.set_title(f"Size {M}×{N}", fontweight="bold")
     ax.set_xlabel("k")
     ax.set_ylabel("Speedup")
     ax.set_xticks(k_values)
-    ax.axhline(1.0, linestyle="--", linewidth=1)
+    ax.axhline(1.0, linestyle="--", linewidth=1, color="black", alpha=0.5)
 
     if found:
-        ax.legend(fontsize=7)
-
-for ax in axes2[len(SELECTED_SIZES):]:
-    ax.set_visible(False)
+        ax.legend(fontsize=7, loc="best")
 
 fig2.tight_layout()
 save_fig(fig2, "bench_fig2_speedup.png")
