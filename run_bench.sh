@@ -26,6 +26,7 @@ run_mode(){
             "6") log="plot/test_register_tiled_p${NP}.csv" ;; 
             "7") log="plot/test_openmp_p${NP}.csv" ;;
             "8") log="plot/test_openmp_opt_p${NP}.csv" ;;
+            "9") log="plot/test_openmp_loop_p${NP}.csv" ;;
             *) echo "Invalid mode $m."; exit 1 ;;
         esac
         current_bin=$BIN_MPI    
@@ -91,6 +92,7 @@ mode_label() {
         6) echo "MPI + CUDA (register tiled)" ;;
         7) echo "MPI + OpenMP";; 
         8) echo "MPI + OpenMP (optimized)";;
+        9) echo "MPI + OpenMP (loop-unrolling)";;
         *) echo "unknown"                        ;;
     esac
 }
@@ -98,7 +100,7 @@ mode_label() {
 
 case "$MODE" in
     serial|s|S) run_mode "serial" ;;
-    0|1|2|3|4|5|6|7|8) run_mode "$MODE" ;;
+    0|1|2|3|4|5|6|7|8|9) run_mode "$MODE" ;;
     *)
         echo "Use: MODE=<mode> [NP=<n>] [TIMEOUT=<s>] $0"
         echo "  MODE available:"
@@ -112,6 +114,7 @@ case "$MODE" in
         echo "    6      = MPI + CUDA register tiled"
         echo "    7      = MPI + OpenMP naive"
         echo "    8      = MPI + OpenMP optimized"
+        echo "    9      = MPI + OpenMP (loop-unrolling)"
         exit 1
         ;;
 esac

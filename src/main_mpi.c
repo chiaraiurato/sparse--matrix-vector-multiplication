@@ -27,6 +27,7 @@ static void usage(const char *prog)
             "               6 = CUDA register tiling\n"
             "               7 = OpenMP (CPU)\n"
             "               8 = OpenMP optimized (CPU)\n"
+            "               9 = OpenMP register blocking (CPU)\n"
             "  validate   : 1 = check result against serial reference\n"
             "  debug_mode : 1 = print local matrices after scatter and product\n",
             prog);
@@ -130,7 +131,7 @@ int main(int argc, char **argv)
     int do_validate      = (argc >= 9) ? atoi(argv[8]) : 0;
     int debug_mode       = (argc >= 10) ? atoi(argv[9]) : 0;
 
-    if (mode < 0 || mode > 8) {
+    if (mode < 0 || mode > 9) {
         if (my_rank == 0)
             fprintf(stderr, "ERROR: invalid mode %d\n", mode);
         MPI_Finalize();
@@ -164,6 +165,7 @@ int main(int argc, char **argv)
                                : (mode == 6) ? "CUDA register tiling"
                                : (mode == 7) ? "OpenMP naive"
                                : (mode == 8) ? "OpenMP optimized"
+                               : (mode == 9) ? "OpenMP register blocking"
                                :               "CUDA unknown";
 
         printf("[MPI] mode=%d (%s)  log -> %s  validate=%d  grid=%dx%d\n",
@@ -203,6 +205,7 @@ int main(int argc, char **argv)
                              : (mode == 6) ? "MPI+CUDA (register tiling)"
                              : (mode == 7) ? "MPI+OpenMP (naive)"
                              : (mode == 8) ? "MPI+OpenMP (optimized)"
+                             : (mode == 9) ? "MPI+OpenMP (register blocking)"
                              :               "MPI+CUDA (unknown)";
 
         printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "

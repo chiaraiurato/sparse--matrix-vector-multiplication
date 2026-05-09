@@ -53,6 +53,7 @@ Local matrix multiplication modes:
 - MODE=6: register tiling kernel
 - MODE=7: simple openmp
 - MODE=8: tiled openmp
+- MODE=9: register openmp
 
 If you want to run a single run from the build directory:
 

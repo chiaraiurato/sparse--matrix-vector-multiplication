@@ -178,21 +178,31 @@ static void reduce_Y(const float *partial_Y, float *Y_global,
               MPI_SUM, 0, ROW_COMM);
 
     if (grid_col == 0) {
+        /* Prepare counts and displacements for Gatherv on the column head processes */
+        int *recv_counts = NULL;
+        int *displs      = NULL;
+
         if (my_rank_world == 0) {
-            memcpy(Y_global, reduced, block * sizeof(float));
-            int off = block;
-            for (int pi = 1; pi < P; pi++) {
+            recv_counts = (int *)malloc(P * sizeof(int));
+            displs      = (int *)malloc(P * sizeof(int));
+            int current_off = 0;
+            for (int i = 0; i < P; i++) {
                 int pmb, dummy;
-                block_size_for(M, P, pi, &pmb, &dummy);
-                int src_coords[2] = {pi, 0};
-                int src_rank;
-                MPI_Cart_rank(CART_COMM, src_coords, &src_rank);
-                MPI_Recv(Y_global + off, pmb * k, MPI_FLOAT,
-                         src_rank, 30, CART_COMM, MPI_STATUS_IGNORE);
-                off += pmb * k;
+                block_size_for(M, P, i, &pmb, &dummy);
+                recv_counts[i] = pmb * k;
+                displs[i]      = current_off;
+                current_off   += pmb * k;
             }
-        } else {
-            MPI_Send(reduced, block, MPI_FLOAT, 0, 30, CART_COMM);
+        }
+
+        /* Gather all strips from column-heads onto world-rank 0 */
+        MPI_Gatherv(reduced, block, MPI_FLOAT,
+                    Y_global, recv_counts, displs, MPI_FLOAT,
+                    0, COL_COMM);
+
+        if (my_rank_world == 0) {
+            free(recv_counts);
+            free(displs);
         }
         free(reduced);
     }
@@ -281,19 +291,16 @@ void mpi_test_product(float *A, float *X, float *Y,
     double t_transfer_h2d_end = 0, t_transfer_d2h_end = 0;
     double t_prod_start, t_prod_end;
 
-    if (mode == 7 || mode == 8) {
-        /* Here we are executing the OpenMP version */
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
+    if (mode == 7 || mode == 8 || mode == 9) {
         
         t_prod_start = MPI_Wtime();
-        
         if (mode == 7) {
             matmul_openmp(local_A, local_X, partial_Y, mb, nb, k);
-        } else {
+        } else if (mode == 8) {
             matmul_openmp_opt(local_A, local_X, partial_Y, mb, nb, k);
+        } else {
+            matmul_openmp_register(local_A, local_X, partial_Y, mb, nb, k);
         }
-        
-        if (res != NULL) MPI_Barrier(WORLD_COMM);
         t_prod_end = MPI_Wtime() - t_prod_start;
     
         t_transfer_h2d_end = 0;

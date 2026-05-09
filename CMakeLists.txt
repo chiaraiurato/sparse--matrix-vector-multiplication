@@ -34,8 +34,9 @@ target_include_directories(cuda_mod
 
 # OpenMP kernels
 add_library(omp_mod 
-            src/openMP/kernel-07.c
-            src/openMP/kernel-08.c)
+            src/openMP/parallel-07.c
+            src/openMP/parallel-08.c
+            src/openMP/parallel-09.c)
             
 target_link_libraries(omp_mod PRIVATE OpenMP::OpenMP_C)
 
