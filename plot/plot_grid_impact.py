@@ -3,7 +3,7 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 
 
-df = pd.read_csv('grid_analysis_plot.csv')
+df = pd.read_csv('grid_analysis_np16_grande.csv')
 
 
 df['Grid'] = df['P'].astype(str) + 'x' + df['Q'].astype(str)
