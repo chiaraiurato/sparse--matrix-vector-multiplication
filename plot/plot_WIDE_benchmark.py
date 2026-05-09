@@ -16,14 +16,15 @@ DATASETS = {
     "SMALL_K": "test_smallk_p4.csv", 
     "REGISTER_TILED": "test_register_tiled_p4.csv",
     "OPENMP_NAIVE": "test_openmp_p4.csv",
-    "OPENMP_OPT": "test_openmp_opt_p4.csv"
+    "OPENMP_OPT": "test_openmp_opt_p4.csv",
+    "OPENMP_REGISTER": "test_openmp_register_p4.csv"
 }
 
 OUT_DIR = Path("figures/wide_benchmark")
 OUT_DIR.mkdir(exist_ok=True)
 
 COLORS = ["#003f5c", "#ff1f5b", "#00cd6c", "#ffc61e", "#af58ba",
-          "#ef7627", "#00b0f0", "#ad3a3a", "#1fcecb"]
+          "#ef7627", "#00b0f0", "#ad3a3a", "#1fcecb", "#603813"]
 
 GRAY  = "#888780"
 CREAM = "#F7DC6F"
