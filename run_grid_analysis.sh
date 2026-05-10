@@ -3,16 +3,25 @@
 set -e
 
 BIN_MPI="./build/main_mpi"
-NP=16
+NP=6
 TIMEOUT=120  
 
-MODES="6" 
+# MODES="7 8 9" 
 
-GRIDS="1,16 2,8 8,2 4,4 16,1"
+# GRIDS="1,6 2,3 3,2 6,1"
 
-SCENARIOS="Tall,65536,24576,32 Wide,24576,65536,32 Square,8192,8192,32"
+# SCENARIOS="Tall,49152,16384,32 Wide,16384,32768,32 Square,16384,16384,32"
 
-MASTER_LOG="plot/grid_analysis_np16_grande.csv"
+# MASTER_LOG="plot/grid_analysis_np6_omp2.csv"
+
+
+MODES="1 3 6" 
+
+GRIDS="1,6 2,3 3,2 6,1"
+
+SCENARIOS="Tall,49152,16384,32 Wide,16384,32768,32 Square,16384,16384,32"
+
+MASTER_LOG="plot/grid_analysis_np6_cuda.csv"
 
 
 echo "benchmark,M,N,k,scatter_time,transfer_time,product_time,total_time,gflops,P,Q,shape" > "$MASTER_LOG"

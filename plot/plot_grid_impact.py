@@ -3,7 +3,7 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 
 
-df = pd.read_csv('grid_analysis_np16_grande.csv')
+df = pd.read_csv('grid_analysis_np6_cuda.csv')
 
 
 df['Grid'] = df['P'].astype(str) + 'x' + df['Q'].astype(str)
@@ -39,6 +39,6 @@ for ax in g.axes.flat:
 plt.subplots_adjust(top=0.85)
 g.fig.suptitle('Impact of Grid Topology', fontsize=16)
 
-plt.savefig('grid_analysis_plot.png', dpi=300, bbox_inches='tight')
-print("Plot generated: grid_analysis_plot.png")
+plt.savefig('grid_analysis_plot_cuda.png', dpi=300, bbox_inches='tight')
+print("Plot generated: grid_analysis_plot_cuda.png")
 plt.show()
