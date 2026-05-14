@@ -13,7 +13,7 @@ DATASETS = {
     "NAIVE": "test_naive_p4.csv",
     "TILED": "test_tiled_p4.csv",
     "TEXTURE": "test_texture_p4.csv",
-    "SMALL_K": "test_smallk_p4.csv", 
+#    "SMALL_K": "test_smallk_p4.csv", 
     "REGISTER_TILED": "test_register_tiled_p4.csv",
     "OPENMP_NAIVE": "test_openmp_p4.csv",
     "OPENMP_OPT": "test_openmp_opt_p4.csv",
@@ -43,7 +43,7 @@ SPEEDUP_SIZES = [("512","512"), ("2048","2048"), ("8192","8192")]
 SIZE_ORDER = [f"{m}×{n}" for m, n in ALLOWED_SIZES]
 SELECTED_SIZES = ALLOWED_SIZES
 
-k_values = [3, 6, 8, 20, 32]
+k_values = [3, 6, 8, 20, 32, 64, 128]
 
 # ----------------- STYLE -----------------
 
@@ -162,7 +162,7 @@ fig2, axes2 = plt.subplots(rows, cols, figsize=(15, 5))
 if cols == 1: axes2 = [axes2] 
 
 fig2.suptitle("Speedup Scalability vs k", fontweight="bold", y=1.05)
-
+ticks_to_show = [20, 32, 64, 128]
 for ax, (M, N) in zip(axes2, SPEEDUP_SIZES):
     found = False
 
@@ -183,7 +183,8 @@ for ax, (M, N) in zip(axes2, SPEEDUP_SIZES):
     ax.set_title(f"Size {M}×{N}", fontweight="bold")
     ax.set_xlabel("k")
     ax.set_ylabel("Speedup")
-    ax.set_xticks(k_values)
+    ax.set_xticks(ticks_to_show)
+    ax.set_xticklabels(ticks_to_show)
     ax.axhline(1.0, linestyle="--", linewidth=1, color="black", alpha=0.5)
 
     if found:

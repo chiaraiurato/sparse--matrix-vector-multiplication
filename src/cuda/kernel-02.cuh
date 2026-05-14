@@ -28,7 +28,7 @@
 // }
 
 #define TILE_NB 32
-
+// template <int K>
 __global__ void matmul_rowwise(const float * __restrict__ A,
                                       const float * __restrict__ X,
                                       float       * __restrict__ Y,
@@ -40,7 +40,7 @@ __global__ void matmul_rowwise(const float * __restrict__ A,
     int row = blockIdx.x * blockDim.x + threadIdx.x;
 
 
-    float acc[32] = {0.0f}; 
+    float acc[128] = {0.0f}; 
 
 
     for (int l_tile = 0; l_tile < (nb + TILE_NB - 1) / TILE_NB; l_tile++) {

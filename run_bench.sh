@@ -8,7 +8,7 @@ BIN_SERIAL="./build/main_serial"
 NP=${NP:-4}
 P=${P:-2}
 Q=${Q:-2}
-TIMEOUT=${TIMEOUT:-60}
+TIMEOUT=${TIMEOUT:-300}
 
 run_mode(){
     local m="$1"
@@ -43,7 +43,6 @@ rm -f "$log"
 # Base sizes
 BASE_SIZES="512 1024 2048 4096 8192"
 K_VALUES="3 6 8 20 32"
-
 echo "Running Dense Matrix-Multivector Multiplication benchmarks with $NP process -> $log"
 
 for BASE in $BASE_SIZES; do

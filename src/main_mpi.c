@@ -25,7 +25,7 @@ static void usage(const char *prog)
             "               4 = CUDA texture memory in X\n"
             "               5 = CUDA optimized for small k\n"
             "               6 = CUDA register tiling\n"
-            "               7 = OpenMP (CPU)\n"
+            "               7 = OpenMP Naive (CPU)\n"
             "               8 = OpenMP optimized (CPU)\n"
             "               9 = OpenMP register blocking (CPU)\n"
             "  validate   : 1 = check result against serial reference\n"
@@ -43,7 +43,7 @@ static char *make_log_path(const char *base, int mode)
                        : (mode == 6) ? ""
                        : (mode == 7) ? "" 
                        : (mode == 8) ? ""
-                       : (mode == 7) ? ""
+                       : (mode == 9) ? ""
                        :               NULL;
  
     if (suffix == NULL) {
@@ -206,7 +206,7 @@ int main(int argc, char **argv)
                              : (mode == 7) ? "MPI+OpenMP (naive)"
                              : (mode == 8) ? "MPI+OpenMP (optimized)"
                              : (mode == 9) ? "MPI+OpenMP (register blocking)"
-                             :               "MPI+CUDA (unknown)";
+                             :               "MPI (unknown)";
 
         printf("[%s] P=%d Q=%d  M=%d N=%d k=%d  "
                "invocations=%d  avg_product=%.6f s  GFLOPS=%.4f\n",

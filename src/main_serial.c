@@ -55,13 +55,13 @@ int main(int argc, char **argv) {
     LOG_INFO("M=%d, N=%d, k=%d -> Avg Time: %f, GFLOPS: %f", M, N, k, res.duration, res.gflops);
     log_benchmark("Serial", M, N, k, 0.0, 0.0, res.duration, res.duration, res.gflops);
 
-    printf("\nMatrix Y:");
-    for (int i = 0; i < M; i++) {
-        for(int j = 0; j < k; j++) {
-            printf("%f ", Y[i*k + j]);
-        }
-        printf("\n");
-    }
+    // printf("\nMatrix Y:");
+    // for (int i = 0; i < M; i++) {
+    //     for(int j = 0; j < k; j++) {
+    //         printf("%f ", Y[i*k + j]);
+    //     }
+    //     printf("\n");
+    // }
 
     // Cleanup
     free(A);
