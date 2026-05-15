@@ -22,11 +22,11 @@
 
 #define WARP_SIZE   32
 
-
+template<int K>
 __global__ void matmul_small_k_optimized(const float * __restrict__ A,
                                 const float * __restrict__ X,
                                 float       * __restrict__ Y,
-                                int mb, int nb, int k)
+                                int mb, int nb)
 {
     extern __shared__ float sX[];  
 
@@ -36,17 +36,17 @@ __global__ void matmul_small_k_optimized(const float * __restrict__ A,
     const int tid           = warp_in_block * WARP_SIZE + lane;
     const int block_threads = WARPS_PER_BLOCK_SK * WARP_SIZE;
 
-    float acc[32];
+    float acc[K];
     #pragma unroll
-    for (int j = 0; j < 32; j++) acc[j] = 0.0f;
+    for (int j = 0; j < K; j++) acc[j] = 0.0f;
 
     for (int t = 0; t < nb; t += TILE_NB_SK) {
         const int tile_size = min(TILE_NB_SK, nb - t);
 
-        for (int idx = tid; idx < tile_size * k; idx += block_threads) {
-            const int l = idx / k;
-            const int j = idx % k;
-            sX[l * k + j] = __ldg(&X[(t + l) * k + j]);
+        for (int idx = tid; idx < tile_size * K; idx += block_threads) {
+            const int l = idx / K;
+            const int j = idx % K;
+            sX[l * K + j] = __ldg(&X[(t + l) * K + j]);
         }
         __syncthreads();
 
@@ -54,8 +54,8 @@ __global__ void matmul_small_k_optimized(const float * __restrict__ A,
             const float * __restrict__ a_row = A + row * nb + t;
             for (int l = lane; l < tile_size; l += WARP_SIZE) {
                 const float a_val = __ldg(&a_row[l]);
-                const float *sx_row = sX + l * k;
-                for (int j = 0; j < k; j++)
+                const float *sx_row = sX + l * K;
+                for (int j = 0; j < K; j++)
                     acc[j] += a_val * sx_row[j];
             }
         }
@@ -63,12 +63,12 @@ __global__ void matmul_small_k_optimized(const float * __restrict__ A,
     }
 
     if (row < mb) {
-        for (int j = 0; j < k; j++) {
+        for (int j = 0; j < K; j++) {
             #pragma unroll
             for (int offset = WARP_SIZE / 2; offset > 0; offset >>= 1)
                 acc[j] += __shfl_down_sync(0xffffffff, acc[j], offset);
             if (lane == 0)
-                Y[row * k + j] = acc[j];
+                Y[row * K + j] = acc[j];
         }
     }
 }

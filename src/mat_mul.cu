@@ -198,8 +198,17 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode, 
         dim3 grid((mb + WARPS_PER_BLOCK_SK - 1) / WARPS_PER_BLOCK_SK, 1);
         size_t shared_mem_size = TILE_NB_SK * k * sizeof(float);
 
-        matmul_small_k_optimized<<<grid, block, shared_mem_size>>>(
-            ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb, k);
+        switch(k) {
+            case 3:   matmul_small_k_optimized<3>  <<<grid, block, shared_mem_size>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb); break;
+            case 6:   matmul_small_k_optimized<6>  <<<grid, block, shared_mem_size>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb); break;
+            case 8:   matmul_small_k_optimized<8>  <<<grid, block, shared_mem_size>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb); break;
+            case 20:  matmul_small_k_optimized<20> <<<grid, block, shared_mem_size>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb); break;
+            case 32:  matmul_small_k_optimized<32> <<<grid, block, shared_mem_size>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb); break;
+            case 64:  matmul_small_k_optimized<64> <<<grid, block, shared_mem_size>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb); break;
+            case 128: matmul_small_k_optimized<128>  <<<grid, block, shared_mem_size>>>(ctx->d_A, ctx->d_X, ctx->d_Y, mb, nb); break;
+            default:
+                fprintf(stderr, "Error: k value (%d) is not supported in this kernel.\n", k);
+        }
     }
     else if (mode == 6)
     {
