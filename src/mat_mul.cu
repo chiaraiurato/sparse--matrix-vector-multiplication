@@ -174,9 +174,9 @@ extern "C" void cuda_exec_matmul(CudaCtx *ctx, int mb, int nb, int k, int mode, 
     }
     else if (mode == 3)
     {
-        dim3 block(TILE_K, TILE_M);
-        dim3 grid((k + TILE_K - 1) / TILE_K,
-                  (mb + TILE_M - 1) / TILE_M);
+        dim3 block(32, 32); 
+        dim3 grid((k + 32 - 1) / 32,
+              (mb + 32 - 1) / 32);
         matmul_tiled<<<grid, block>>>(ctx->d_A, ctx->d_X, ctx->d_Y,
                                       mb, nb, k);
     }

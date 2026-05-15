@@ -1,5 +1,5 @@
 benchmark,M,N,k,scatter_time,transfer_time,product_time,total_time,gflops,speedup
-MPI+CUDA (small k optimized),512,512,3,0.000808,0.000998,0.000429,0.002255,3.948602,speedup
+MPI+CUDA (small k optimized),512,512,3,0.000808,0.000998,0.000429,0.002255,3.948602,5.7715
 MPI+CUDA (small k optimized),1536,512,3,0.001581,0.001230,0.000434,0.003261,11.705656,16.0552
 MPI+CUDA (small k optimized),512,1024,3,0.001144,0.001134,0.000448,0.002723,7.530602,10.6830
 MPI+CUDA (small k optimized),512,512,6,0.000811,0.000974,0.000431,0.002240,7.850023,11.5870
