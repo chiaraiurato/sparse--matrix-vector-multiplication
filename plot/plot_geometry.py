@@ -27,8 +27,8 @@ OUT_DIR = Path("figures/geometry_comparison")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 GEO_COLORS = {
-    "TALL": "#003f5c",   
-    "SQUARE":  "#ff1f5b",  
+    "TALL": "#00b0f0",   
+    "SQUARE":  "#1fcecb",  
     "WIDE": "#00cd6c"     
 }
 
