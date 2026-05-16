@@ -15,7 +15,7 @@ TIMEOUT=120
 # MASTER_LOG="plot/grid_analysis_np6_omp2.csv"
 
 
-MODES="1 3 6" 
+MODES="1 2 3 4 5 6" 
 
 GRIDS="1,6 2,3 3,2 6,1"
 
